@@ -1,0 +1,8 @@
+hubs.example.org, assets.hubs.example.org, stream.hubs.example.org, cors.hubs.example.org {
+	reverse_proxy https://10.43.200.200:443 {
+		header_up Host {host}
+		transport http {
+			tls_insecure_skip_verify
+		}
+	}
+}
