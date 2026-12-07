@@ -76,6 +76,8 @@ completes the sign-in and stores the session in the browser. No mail leaves the 
 4. In Hubs set `SMTP_SERVER=10.42.0.1`, `SMTP_PORT=2525` (user and password: any value).
 5. Use the Caddy routes in `server/hubs.caddy`.
 6. `auth/users.py set NAME --admin` links a login to the `ADM_EMAIL` account.
+7. `auth/users.py promote NAME...` and `demote NAME...` give or remove admin rights on users'
+   own accounts.
 
 Limits: anyone who has the invite code can register (`auth/users.py invite new` replaces it), there is no self-service password reset,
 and the email sign-in dialog inside rooms does not work.

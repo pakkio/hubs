@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Utenti di /accesso:  set NOME [--admin] | del NOME | list | invite [new]"""
+"""Utenti di /accesso:  set NOME [--admin] | del NOME | list | invite [new] | promote NOME... | demote NOME..."""
 import getpass, hashlib, json, os, re, secrets, subprocess, sys, yaml
 
 F = '/var/lib/hubs-auth/users.json'
@@ -16,6 +16,34 @@ if args[:1] == ['invite']:
         subprocess.run(['systemctl', 'restart', 'hubs-auth'], check=True)
     print(open(I).read().strip())
     sys.exit()
+if args[:1] in (['promote'], ['demote']):
+    flag = args[0] == 'promote'
+    names = [n.lower() for n in args[1:]]
+    missing = [n for n in names if n not in users]
+    if not names or missing:
+        sys.exit('Utenti inesistenti: ' + ', '.join(missing) if missing else __doc__)
+    for n in names:
+        if not re.fullmatch(r'[a-z0-9._-]{3,32}', n) or users[n]['email'] not in (f'{n}@users.invalid',):
+            sys.exit(f'{n}: e\' collegato all\'account principale, resta admin. Nulla modificato.')
+    emails = ', '.join(f'"{users[n]["email"]}"' for n in names)
+    code = (f'for e <- [{emails}] do Ret.Account.account_for_email(e, true) '
+            f'|> Ecto.Changeset.change(is_admin: {str(flag).lower()}) |> Ret.Repo.update!() end; IO.puts("ok")')
+    sh = ('A=$(tr "\\0" "\\n" < /proc/$(pgrep beam.smp | head -1)/cmdline); '
+          'export NODE_NAME=$(echo "$A" | grep "^ret@" | cut -d@ -f2) NODE_COOKIE=$(echo "$A" | grep -A1 "^-setcookie" | tail -1); '
+          'bin/ret rpc "$1"')
+    r = subprocess.run(['kubectl', 'exec', '-n', 'hcce', 'deploy/reticulum', '-c', 'reticulum', '--', 'sh', '-c', sh, '_', code],
+                       env=dict(os.environ, KUBECONFIG='/etc/rancher/k3s/k3s.yaml'), capture_output=True, text=True, timeout=90)
+    if r.returncode or r.stdout.strip() != 'ok':
+        sys.exit('Database non aggiornato: ' + (r.stderr or r.stdout)[-300:])
+    subprocess.run(['systemctl', 'stop', 'hubs-auth'], check=True)
+    try:
+        users = json.load(open(F))
+        for n in names: users[n]['admin'] = flag
+        with open(F, 'w') as f: json.dump(users, f)
+    finally:
+        subprocess.run(['systemctl', 'start', 'hubs-auth'], check=True)
+    print(('Ora admin: ' if flag else 'Non piu\' admin: ') + ', '.join(names))
+    sys.exit()
 if len(args) < 2 or args[0] not in ('set', 'del'):
     sys.exit(__doc__)
 name = args[1].lower()
@@ -30,11 +58,12 @@ else:
     if pw != getpass.getpass('Ripeti: '): sys.exit('Le password non coincidono.')
     if name in pw.lower(): print('Attenzione: la password contiene il nome utente ed e\' facile da indovinare.')
     salt = secrets.token_bytes(16)
-    email = f'{name}@users.invalid'
+    old = users.get(name, {})
+    email = old.get('email', f'{name}@users.invalid')
     if admin:
         email = yaml.safe_load(open('/root/hubs-cloud/community-edition/input-values.yaml'))['ADM_EMAIL']
     users[name] = {'salt': salt.hex(), 'hash': hashlib.scrypt(pw.encode(), salt=salt, n=16384, r=8, p=1, dklen=64).hex(),
-                   'email': email, 'admin': admin}
+                   'email': email, 'admin': admin or old.get('admin', False)}
 # si ferma il servizio, si rilegge il file (qualcuno puo' essersi registrato) e si riscrive
 entry = users.get(name)
 subprocess.run(['systemctl', 'stop', 'hubs-auth'], check=True)
