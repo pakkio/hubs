@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Utenti di /accesso:  set NOME [--admin] | del NOME | list | invite [new] | promote NOME... | demote NOME..."""
+"""Utenti di /accesso:  set NOME [--admin] | del NOME | list | invite ETICHETTA... | invites | revoke CODICE | promote NOME... | demote NOME..."""
 import getpass, hashlib, json, os, re, secrets, subprocess, sys, yaml
 
 F = '/var/lib/hubs-auth/users.json'
@@ -8,14 +8,36 @@ args = sys.argv[1:]
 if args == ['list']:
     for n, u in users.items(): print(n, '(admin)' if u.get('admin') else '')
     sys.exit()
-if args[:1] == ['invite']:
-    I = '/etc/hubs-auth/invite'
-    if args[1:] == ['new'] or not os.path.exists(I):
+INVITES = os.path.join(os.path.dirname(F), 'invites.json')
+
+def change(path, update):
+    '''Modifica un file del servizio a servizio fermo, lasciandolo di proprieta' del servizio.'''
+    subprocess.run(['systemctl', 'stop', 'hubs-auth'], check=True)
+    try:
+        data = json.load(open(path)) if os.path.exists(path) else {}
+        update(data)
+        with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w') as f: json.dump(data, f)
+        owner = os.stat(os.path.dirname(path))
+        os.chown(path, owner.st_uid, owner.st_gid)
+    finally:
+        subprocess.run(['systemctl', 'start', 'hubs-auth'], check=True)
+
+if args[:1] == ['invite'] and len(args) > 1:
+    new = {}
+    for label in args[1:]:
         code = '-'.join(''.join(secrets.choice('ABCDEFGHJKLMNPQRSTUVWXYZ23456789') for _ in range(4)) for _ in range(3))
-        with os.fdopen(os.open(I, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w') as f: f.write(code + '\n')
-        subprocess.run(['systemctl', 'restart', 'hubs-auth'], check=True)
-    print(open(I).read().strip())
+        new[code] = {'per': label, 'usato_da': None}
+    change(INVITES, lambda d: d.update(new))
+    for code, v in new.items(): print(code, v['per'])
     sys.exit()
+if args == ['invites']:
+    for code, v in (json.load(open(INVITES)) if os.path.exists(INVITES) else {}).items():
+        print(code, v['per'], '-> usato da ' + v['usato_da'] if v['usato_da'] else '(libero)')
+    sys.exit()
+if args[:1] == ['revoke'] and len(args) == 2:
+    code, found = args[1].upper(), []
+    change(INVITES, lambda d: found.append(d.pop(code, None)))
+    sys.exit('Codice annullato.' if found[0] else 'Codice inesistente.')
 if args[:1] in (['promote'], ['demote']):
     flag = args[0] == 'promote'
     names = [n.lower() for n in args[1:]]

@@ -8,7 +8,6 @@ ExecStart=/opt/hubs-auth/node /opt/hubs-auth/server.js
 Environment=HUBS_URL=https://hubs.example.org
 StateDirectory=hubs-auth
 StateDirectoryMode=0700
-LoadCredential=invite:/etc/hubs-auth/invite
 LoadCredential=cert:/etc/hubs-auth/cert.pem
 LoadCredential=key:/etc/hubs-auth/key.pem
 DynamicUser=yes

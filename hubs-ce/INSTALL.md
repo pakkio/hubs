@@ -66,20 +66,20 @@ in `/opt/hubs-mail/`, and `SMTP_SERVER=10.42.0.1`, `SMTP_PORT=2525`.
 ## Name and password login (instead of email)
 
 Hubs only signs users in by emailed link. `auth/server.js` adds `/accesso` (sign-in) and
-`/accesso?nuovo` (sign-up with an invite code). It receives the Hubs sign-in email itself over internal SMTP,
+`/accesso?nuovo` (sign-up with a single-use invite code). It receives the Hubs sign-in email itself over internal SMTP,
 completes the sign-in and stores the session in the browser. No mail leaves the server.
 
 1. Copy `server.js` and a Node 24 binary (`node`) to `/opt/hubs-auth/`.
 2. Put a self-signed certificate for `10.42.0.1` in `/etc/hubs-auth/` as `cert.pem` and `key.pem`.
-3. Set `HUBS_URL` in `auth/hubs-auth.service` and install it. Run `auth/users.py invite` to create
-   the invite code (the service does not start without it), then enable the service.
+3. Set `HUBS_URL` in `auth/hubs-auth.service`, install it and enable it. Create invite codes with
+   `auth/users.py invite LABEL...`; list them with `invites`, cancel one with `revoke CODE`.
 4. In Hubs set `SMTP_SERVER=10.42.0.1`, `SMTP_PORT=2525` (user and password: any value).
 5. Use the Caddy routes in `server/hubs.caddy`.
 6. `auth/users.py set NAME --admin` links a login to the `ADM_EMAIL` account.
 7. `auth/users.py promote NAME...` and `demote NAME...` give or remove admin rights on users'
    own accounts.
 
-Limits: anyone who has the invite code can register (`auth/users.py invite new` replaces it), there is no self-service password reset,
+Limits: each invite code creates one account, there is no self-service password reset,
 and the email sign-in dialog inside rooms does not work.
 
 ## Default rooms
