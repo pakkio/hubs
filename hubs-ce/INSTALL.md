@@ -63,6 +63,22 @@ For tests without email, `server/mail-catcher.py` (with `server/hubs-mail.servic
 locally and `server/show-signin-link.py` prints the sign-in link. It needs a certificate and key
 in `/opt/hubs-mail/`, and `SMTP_SERVER=10.42.0.1`, `SMTP_PORT=2525`.
 
+## Name and password login (instead of email)
+
+Hubs only signs users in by emailed link. `auth/server.js` adds `/accesso` (sign-in) and
+`/accesso?nuovo` (open sign-up). It receives the Hubs sign-in email itself over internal SMTP,
+completes the sign-in and stores the session in the browser. No mail leaves the server.
+
+1. Copy `server.js` and a Node 24 binary (`node`) to `/opt/hubs-auth/`.
+2. Put a self-signed certificate for `10.42.0.1` in `/etc/hubs-auth/` as `cert.pem` and `key.pem`.
+3. Set `HUBS_URL` in `auth/hubs-auth.service`, install it and enable it.
+4. In Hubs set `SMTP_SERVER=10.42.0.1`, `SMTP_PORT=2525` (user and password: any value).
+5. Use the Caddy routes in `server/hubs.caddy`.
+6. `auth/users.py set NAME --admin` links a login to the `ADM_EMAIL` account.
+
+Limits: anyone who reaches the page can register, there is no self-service password reset,
+and the email sign-in dialog inside rooms does not work.
+
 ## Default rooms
 
 1. `python3 scenes/portraits.py` downloads the portraits (public domain, Wikimedia Commons).
