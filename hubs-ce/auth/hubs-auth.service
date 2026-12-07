@@ -1,0 +1,22 @@
+[Unit]
+Description=Accesso a Hubs con nome e password
+After=k3s.service network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/opt/hubs-auth/node /opt/hubs-auth/server.js
+Environment=HUBS_URL=https://hubs.example.org
+StateDirectory=hubs-auth
+StateDirectoryMode=0700
+LoadCredential=cert:/etc/hubs-auth/cert.pem
+LoadCredential=key:/etc/hubs-auth/key.pem
+DynamicUser=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
