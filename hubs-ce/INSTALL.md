@@ -1,0 +1,75 @@
+# Hubs Community Edition on a single server, behind an existing Caddy
+
+Notes from an installation on Ubuntu 26.04 with k3s, using
+[Hubs-Foundation/hubs-cloud](https://github.com/Hubs-Foundation/hubs-cloud) at commit `499b74a`.
+Replace `hubs.example.org` with your domain.
+
+## Layout
+
+    browser -- 443 --> Caddy --> 10.43.200.200:443 (haproxy in k3s)
+
+Caddy keeps ports 80 and 443. The Hubs load balancer becomes an internal address.
+
+DNS: `hubs`, `assets.hubs`, `stream.hubs` and `cors.hubs` must point to the server.
+
+## 1. k3s
+
+Install with `--disable=traefik --disable=servicelb`.
+
+## 2. Configuration
+
+In `community-edition/input-values.yaml` set the domain, admin email and SMTP values.
+Generate your own `NODE_COOKIE`, `GUARDIAN_KEY`, `PHX_KEY` and `DB_PASS`
+(`openssl rand -hex 32`), and set `PERSISTENT_VOLUME_STORAGE_CLASS: "manual"`.
+Never commit this file or the generated `hcce.yaml`. Then run `npm ci && npm run gen-hcce`.
+
+## 3. Changes to the generated hcce.yaml
+
+Redo these after every `gen-hcce`.
+
+1. Service `lb`: `type: ClusterIP`, `clusterIP: 10.43.200.200`, remove `externalTrafficPolicy`,
+   keep only ports 80 and 443.
+2. Reticulum config: `janus_port = 443` instead of `4443`, so media signalling goes through Caddy.
+   This is not documented upstream.
+3. Email sender (`from = ...`): use an address your SMTP account may send as.
+4. Ubuntu 26.04: containerd's default AppArmor profile blocks signals inside containers
+   (database, proxy and `gosu` do not start). Install `server/hcce-default` in `/etc/apparmor.d/`,
+   load it with `apparmor_parser -r`, and add to every Deployment:
+
+        securityContext:
+          appArmorProfile: {type: Localhost, localhostProfile: hcce-default}
+
+5. Spoke: the default "crater" template loads a model from retired servers. Override that file
+   with a ConfigMap containing a template without external models. The tutorial project and the
+   built-in kits remain broken.
+
+Apply with `npm run apply`. Do not run `npm run gen-ssl`: Caddy handles the certificates.
+
+## 4. Caddy
+
+Add `server/hubs.caddy` and `import hubs.caddy` in the Caddyfile, validate, then reload.
+
+## 5. Network
+
+WebRTC needs TCP 5349 and UDP 35000-60000. Expose nothing else beyond your web ports:
+the cluster's own ports should not be reachable from the internet.
+
+## Email
+
+Any SMTP service with STARTTLS on port 587 works. `server/set-gmail-password.py` and
+`server/set-sketchfab-token.py` change those secrets without regenerating the configuration.
+
+For tests without email, `server/mail-catcher.py` (with `server/hubs-mail.service`) stores messages
+locally and `server/show-signin-link.py` prints the sign-in link. It needs a certificate and key
+in `/opt/hubs-mail/`, and `SMTP_SERVER=10.42.0.1`, `SMTP_PORT=2525`.
+
+## Default rooms
+
+1. `python3 scenes/portraits.py` downloads the portraits (public domain, Wikimedia Commons).
+2. `python3 scenes/build.py` creates the GLB files, thumbnails and manifest in `scenes/out/`.
+3. Set `ADMIN_EMAIL` in `scenes/import.exs`, copy it and the contents of `out/` to
+   `/tmp/hubscenes` in the `reticulum` container, then run it with `bin/ret rpc`.
+
+## Not covered
+
+Backups. Save the database and the Reticulum storage volume separately.
