@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Utenti di /accesso:  set NOME [--admin] | del NOME | list"""
+"""Utenti di /accesso:  set NOME [--admin] | del NOME | list | invite [new]"""
 import getpass, hashlib, json, os, re, secrets, subprocess, sys, yaml
 
 F = '/var/lib/hubs-auth/users.json'
@@ -7,6 +7,14 @@ users = json.load(open(F)) if os.path.exists(F) else {}
 args = sys.argv[1:]
 if args == ['list']:
     for n, u in users.items(): print(n, '(admin)' if u.get('admin') else '')
+    sys.exit()
+if args[:1] == ['invite']:
+    I = '/etc/hubs-auth/invite'
+    if args[1:] == ['new'] or not os.path.exists(I):
+        code = '-'.join(''.join(secrets.choice('ABCDEFGHJKLMNPQRSTUVWXYZ23456789') for _ in range(4)) for _ in range(3))
+        with os.fdopen(os.open(I, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w') as f: f.write(code + '\n')
+        subprocess.run(['systemctl', 'restart', 'hubs-auth'], check=True)
+    print(open(I).read().strip())
     sys.exit()
 if len(args) < 2 or args[0] not in ('set', 'del'):
     sys.exit(__doc__)

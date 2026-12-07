@@ -13,6 +13,9 @@ function save() {
 }
 // nomi che non si possono registrare dal web
 const RESERVED = new Set(['admin', 'administrator', 'root']);
+// senza codice di invito le registrazioni sono chiuse
+const INVITE = fs.readFileSync(`${CRED}/invite`, 'utf8').trim().toUpperCase();
+const digest = s => crypto.createHash('sha256').update(s).digest();
 const signups = new Map(); // ip -> orari delle ultime registrazioni
 const secureContext = tls.createSecureContext({ cert: fs.readFileSync(`${CRED}/cert`), key: fs.readFileSync(`${CRED}/key`) });
 const pending = new Map(); // topic -> funzione che riceve il link
@@ -122,6 +125,7 @@ const form = (msg, signup) => `<form method="post" action="/accesso"><h1>${signu
 <input name="name" placeholder="Nome utente" autocomplete="username" required autofocus>
 <input name="password" type="password" placeholder="Password${signup ? ' (almeno 8 caratteri)' : ''}" autocomplete="${signup ? 'new' : 'current'}-password" required${signup ? ' minlength="8"' : ''}>
 ${signup ? '<input name="repeat" type="password" placeholder="Ripeti la password" autocomplete="new-password" required>' : ''}
+${signup ? '<input name="invite" placeholder="Codice di invito" autocomplete="off" required>' : ''}
 <button>${signup ? 'Crea account' : 'Entra'}</button>
 <p>${signup ? '<a href="/accesso" style="color:inherit">Ho un account</a>' : '<a href="/accesso?nuovo" style="color:inherit">Crea un account</a>'}</p></form>`;
 const scrypt = (password, salt) => new Promise((ok, ko) => crypto.scrypt(password, salt, 64, (e, h) => (e ? ko(e) : ok(h))));
@@ -133,10 +137,15 @@ async function enter(res, name, u) {
     `const k='___hubs_store',s=JSON.parse(localStorage.getItem(k)||'{}');s.credentials=${cred};localStorage.setItem(k,JSON.stringify(s));location.replace(${JSON.stringify(u.admin ? '/admin' : '/')});`);
 }
 
-async function signup(res, ip, name, password, repeat) {
+async function signup(res, ip, name, password, repeat, invite) {
   const no = (msg, code = 400) => page(res, code, form(msg, true));
   const recent = (signups.get(ip) || []).filter(t => t > Date.now() - 3600000);
-  if (recent.length >= 5) return no('Troppe registrazioni da questo indirizzo. Riprova più tardi.', 429);
+  if (locked('invito:' + ip)) return no('Troppi tentativi. Riprova tra 15 minuti.', 429);
+  if (!INVITE || !crypto.timingSafeEqual(digest(invite.trim().toUpperCase()), digest(INVITE))) {
+    failed('invito:' + ip); console.log('codice di invito errato da', ip);
+    return no('Codice di invito non valido.', 403);
+  }
+  if (recent.length >= 40) return no('Troppe registrazioni da questo indirizzo. Riprova più tardi.', 429);
   if (!/^[a-z0-9._-]{3,32}$/.test(name)) return no('Nome non valido: 3-32 caratteri tra lettere, numeri, punto, trattino.');
   if (password.length < 8 || password.length > 200) return no('La password deve avere almeno 8 caratteri.');
   if (password !== repeat) return no('Le password non coincidono.');
@@ -162,7 +171,7 @@ http.createServer((req, res) => {
     if (q.get('mode') === 'signup') {
       if (busy >= 4) return page(res, 503, form('Server occupato, riprova.', true));
       busy++;
-      try { await signup(res, ip, name, password, q.get('repeat') || ''); }
+      try { await signup(res, ip, name, password, q.get('repeat') || '', q.get('invite') || ''); }
       catch (e) { console.log('errore di registrazione:', e.message); page(res, 502, form('Hubs non risponde: prova ad accedere.')); }
       finally { busy--; }
       return;
