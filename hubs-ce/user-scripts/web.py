@@ -162,8 +162,8 @@ const author = (creds.email || '').split('@')[0];
 let current = null, me = null;
 const EXAMPLE = 'NAME = "Guida"\n\nasync def on_enter(room, user):\n    await room.say(f"Benvenuto, {user.name}!")\n\nasync def on_chat(room, user, text):\n    if text == "!ciao":\n        await room.say("Ciao!")\n';
 const LUA = 'NAME = "Guida"\n\nfunction on_enter(room, user)\n  room:say("Benvenuto, " .. user.name .. "!")\nend\n\nfunction on_chat(room, user, text)\n  if text == "!ciao" then room:say("Ciao!") end\nend\n';
-const OBJ_PY = 'async def on_grab(room, obj, user):\n    await room.say(f"{user.name} ha toccato l\\'oggetto")\n    await obj.release()\n';
-const OBJ_LUA = 'function on_grab(room, obj, user)\n  room:say(user.name .. " ha toccato l\\'oggetto")\n  obj:release()\nend\n';
+const OBJ_PY = 'async def on_grab(room, obj, user):\n    await room.say(f"{user.name} ha toccato l\'oggetto")\n    await obj.release()\n';
+const OBJ_LUA = 'function on_grab(room, obj, user)\n  room:say(user.name .. " ha toccato l\'oggetto")\n  obj:release()\nend\n';
 // il pulsante Script nel menu dell'oggetto passa qui i suoi dati
 let target = null;
 try { if (location.hash.startsWith('#obj=')) target = JSON.parse(decodeURIComponent(location.hash.slice(5))); } catch (e) {}

@@ -145,6 +145,17 @@ The architecture kit, rock kit and sound pack of the official Spoke point to ret
 2. `docker build --build-arg HOST=hubs.example.org -t spoke-custom:1 spoke` points Spoke to them and
    hides Bing and Tenor. Import and use the image as above (`deploy/spoke`).
 
+## Poly Pizza tab in Spoke
+
+The patched Spoke has a Poly Pizza tab with live search. `poly-pizza/pizza.py` keeps the API key on the
+server and caches the models in use (2 GB at most), so the browser never sees the key.
+
+1. Get a key from [poly.pizza](https://poly.pizza) and save it in `/etc/hubs-pizza/key` (mode 600, never commit it).
+2. Copy `pizza.py` to `/opt/hubs-pizza/`, install and enable `hubs-pizza.service`.
+3. Use the `/pizza/` route in `server/hubs.caddy` and build Spoke as above.
+
+Model names show author and licence: CC-BY models require crediting the author.
+
 ## Not covered
 
 Backups. Save the database and the Reticulum storage volume separately.

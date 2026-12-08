@@ -1,0 +1,20 @@
+[Unit]
+Description=Poly Pizza per Spoke
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 -I /opt/hubs-pizza/pizza.py
+LoadCredential=key:/etc/hubs-pizza/key
+StateDirectory=hubs-pizza
+DynamicUser=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+MemoryMax=300M
+Restart=always
+
+[Install]
+WantedBy=multi-user.target
