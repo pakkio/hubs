@@ -8,6 +8,13 @@ hubs.example.org, assets.hubs.example.org, stream.hubs.example.org, cors.hubs.ex
 		path /signin /signin/
 	}
 	redir @signin /accesso
+	@script {
+		host hubs.example.org
+		path /script /script/ /script/api
+	}
+	handle @script {
+		reverse_proxy 127.0.0.1:9412
+	}
 	handle @accesso {
 		reverse_proxy 127.0.0.1:9411
 	}

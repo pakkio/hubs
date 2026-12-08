@@ -1,0 +1,19 @@
+[Unit]
+Description=Pagina degli script utente di Hubs
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 -I /opt/hubs-scripts/web.py
+Environment=HUBS_URL=https://hubs.example.org
+User=hubsscript
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+ReadWritePaths=/var/lib/hubs-scripts/scripts
+MemoryMax=256M
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

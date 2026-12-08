@@ -89,6 +89,32 @@ and the email sign-in dialog inside rooms does not work.
 3. Set `ADMIN_EMAIL` in `scenes/import.exs`, copy it and the contents of `out/` to
    `/tmp/hubscenes` in the `reticulum` container, then run it with `bin/ret rpc`.
 
+## Python bots (written by the server administrator)
+
+Hubs has no server scripting. `bots/runner.py` joins rooms as a participant: it reads and sends chat,
+sees who enters, and creates and animates objects. The script API is described at the top of the file.
+
+1. Install `python3-websockets`; copy `runner.py` to `/opt/hubs-bots/`.
+2. Put one `.py` file per bot in `/etc/hubs-bots/` (start from `bots/guida.py`, setting `ROOM`).
+3. Set `HUBS_URL` in `bots/hubs-bots.service`, install and enable it. Restart it after editing a bot.
+
+There is no click event: `on_grab` is the way to detect a touch (call `obj.release()` afterwards).
+
+## Scripts written by users
+
+`/script` lets signed-in users write a script for rooms they created. An admin reads and approves it;
+it then runs in a Docker container without network. Needs Docker and the bot runner above.
+
+1. `useradd --system --no-create-home --shell /usr/sbin/nologin hubsscript`
+2. `install -d -m 750 -o root -g hubsscript /var/lib/hubs-scripts /var/lib/hubs-scripts/logs` and
+   `install -d -m 700 -o hubsscript -g hubsscript /var/lib/hubs-scripts/scripts`
+3. Copy `user-scripts/*.py` to `/opt/hubs-scripts/` and run `docker pull python:3.13-alpine`.
+4. Set `HUBS_URL` in both service files, install and enable them.
+5. Use the `/script` route in `server/hubs.caddy`.
+
+Limits: 10 scripts per user, 30 running at once. Containers reduce the risk of running other
+people's code but do not remove it: read every script before approving.
+
 ## Not covered
 
 Backups. Save the database and the Reticulum storage volume separately.
