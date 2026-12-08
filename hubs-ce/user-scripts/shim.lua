@@ -55,9 +55,19 @@ local function run(fn, ...)
   return ok
 end
 
-local chunk, err = load(json.decode(input:read("l")).code, "=script", "t")
+local first = json.decode(input:read("l"))
+local chunk, err = load(first.code, "=script", "t")
 if not chunk then return send({ log = err:sub(1, 800) }) end
 if not run(chunk) then return end
+
+local target = first.object
+if target and target ~= null then   -- script di un oggetto: lo si crea e lo si mette in room.object
+  local user_start = on_start
+  on_start = function(r)
+    r.object = r:spawn(target.src, { position = target.position, rotation = target.rotation, scale = target.scale })
+    if user_start then user_start(r) end
+  end
+end
 
 local callbacks = {}
 for _, name in ipairs({ "on_start", "on_join", "on_enter", "on_leave", "on_chat", "on_timer", "on_tick", "on_grab", "on_approach" }) do

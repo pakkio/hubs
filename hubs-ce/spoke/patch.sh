@@ -1,0 +1,27 @@
+#!/bin/sh
+# Modifica lo Spoke ufficiale: kit e suoni dal proprio server, nasconde le fonti che non funzionano.
+set -eu
+HOST="$1"
+cd /www/spoke/assets/js
+F=$(grep -lF 'Architecture Kit' project-page-*.js)
+must() { grep -qE "$1" "$F" || { echo "non trovato: $1"; exit 1; }; }
+for p in 'kits/architecture/ArchKit-' 'kits/rock/RocksKit' 'hubs-sound-pack/asset-manifest\.json' 'this\.name="Bing Images"' 'this\.name="Bing Videos"' 'this\.name="Tenor GIFs"'; do must "$p"; done
+sed -i -E \
+  -e "s#https://assets-prod\.reticulum\.io\.invalid/kits/architecture/ArchKit-[0-9a-f]+\.gltf#https://$HOST/kit/architettura.gltf#g" \
+  -e "s#https://assets-prod\.reticulum\.io\.invalid/kits/rock/RocksKit[0-9a-z_-]+\.gltf#https://$HOST/kit/rocce.gltf#g" \
+  -e "s#\"Hubs Sound Pack\",\"https://assets-prod\.reticulum\.io\.invalid/hubs-sound-pack/asset-manifest\.json\"#\"Suoni\",\"https://$HOST/kit/suoni/asset-manifest.json\"#g" \
+  -e 's#this\.name="(Bing Images|Bing Videos|Tenor GIFs)"#this.name="\1",this.experimental=!0#g' \
+  "$F"
+# nome nuovo, perche' i browser non riusino il file vecchio
+OLD=${F#project-page-}; OLD=${OLD%.js}
+NEW=$(sha256sum "$F" | cut -c1-20)
+mv "$F" "project-page-$NEW.js"
+grep -rlF "$OLD" /www/spoke | xargs sed -i "s/$OLD/$NEW/g"
+# anche il file che lo richiama deve cambiare nome
+E=$(ls entry-*.js | head -1)
+EOLD=${E#entry-}; EOLD=${EOLD%.js}
+ENEW=$(sha256sum "$E" | cut -c1-20)
+mv "$E" "entry-$ENEW.js"
+grep -rlF "$EOLD" /www/spoke | xargs sed -i "s/$EOLD/$ENEW/g"
+grep -q "entry-$ENEW\.js" /www/spoke/pages/index.html
+echo "ok: project-page-$NEW.js"

@@ -11,7 +11,7 @@ ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes
 NoNewPrivileges=yes
-ReadWritePaths=/var/lib/hubs-scripts/scripts
+ReadWritePaths=/var/lib/hubs-scripts/scripts /var/www/hubs-oggetti
 MemoryMax=256M
 Restart=always
 

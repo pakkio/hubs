@@ -76,9 +76,19 @@ async def main():
     await loop.connect_read_pipe(lambda: asyncio.StreamReaderProtocol(reader), sys.stdin)
     ns = {'__name__': 'script'}
     try:
-        exec(compile(json.loads(await reader.readline())['code'], 'script', 'exec'), ns)
+        first = json.loads(await reader.readline())
+        exec(compile(first['code'], 'script', 'exec'), ns)
     except BaseException:
         return send({'log': traceback.format_exc(limit=3)[-800:]})
+    target = first.get('object')
+    if target:                       # script di un oggetto: lo si crea e lo si mette in room.object
+        user_start = ns.get('on_start')
+
+        async def on_start(room):
+            room.object = await room.spawn(target['src'], target['position'], target['rotation'], target['scale'])
+            if user_start:
+                await user_start(room)
+        ns['on_start'] = on_start
     send({'hello': {'callbacks': [c for c in CALLBACKS if callable(ns.get(c))],
                     'NAME': str(ns.get('NAME', 'Bot'))[:30], 'EVERY': ns.get('EVERY'), 'TICK': ns.get('TICK')}})
     while line := await reader.readline():

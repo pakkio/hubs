@@ -15,6 +15,31 @@ hubs.example.org, assets.hubs.example.org, stream.hubs.example.org, cors.hubs.ex
 	handle @script {
 		reverse_proxy 127.0.0.1:9412
 	}
+	@oggetti {
+		host hubs.example.org
+		path_regexp ^/oggetti/[0-9a-f]+\.(glb|png|jpg|gif|webp|mp4|webm|mp3|pdf)$
+	}
+	handle @oggetti {
+		root * /var/www/hubs-oggetti
+		uri strip_prefix /oggetti
+		header Access-Control-Allow-Origin *
+		header X-Content-Type-Options nosniff
+		@glb path *.glb
+		header @glb Content-Type model/gltf-binary
+		file_server
+	}
+	@kit {
+		host hubs.example.org
+		path /kit/*
+	}
+	handle @kit {
+		root * /var/www/hubs-kit
+		uri strip_prefix /kit
+		header Access-Control-Allow-Origin *
+		@gltf path *.gltf
+		header @gltf Content-Type model/gltf+json
+		file_server
+	}
 	@modelli {
 		host hubs.example.org
 		path /modelli/*

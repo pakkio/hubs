@@ -13,9 +13,11 @@ runner = importlib.util.module_from_spec(spec); spec.loader.exec_module(runner)
 GID = grp.getgrnam('hubsscript').gr_gid
 
 
-def digest(room, code, lang='python'):
-    # l'approvazione vale per questa stanza, questo testo e questo linguaggio
+def digest(room, code, lang='python', obj=None):
+    # l'approvazione vale per questa stanza, questo testo, questo linguaggio e questo oggetto
     head = room if lang == 'python' else f'{lang}:{room}'
+    if obj:
+        head += ' ' + json.dumps(obj, sort_keys=True)
     return hashlib.sha256(f'{head}\n{code}'.encode()).hexdigest()
 
 
@@ -39,7 +41,7 @@ def approved():
                 d = json.loads(f.read(100_000))
             assert re.fullmatch(r'[a-f0-9]{12}', sid) and re.fullmatch(r'[A-Za-z0-9]{7}', d['room'])
             lang = d.get('lang', 'python')
-            if lang in LANGS and d.get('approved') == digest(d['room'], d['code'], lang):
+            if lang in LANGS and d.get('approved') == digest(d['room'], d['code'], lang, d.get('object')):
                 found[sid] = d
         except Exception:
             continue
@@ -119,7 +121,7 @@ class Sandbox:
             stdin=-1, stdout=-1, stderr=-3, limit=2**16)
         connection = None
         try:
-            self.proc.stdin.write((json.dumps({'code': self.data['code']}) + '\n').encode())
+            self.proc.stdin.write((json.dumps({'code': self.data['code'], 'object': self.data.get('object')}) + '\n').encode())
             while True:
                 line = await self.proc.stdout.readline()
                 if not line:

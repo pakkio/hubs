@@ -17,7 +17,26 @@ import { ReactComponent as GoToIcon } from "../icons/GoTo.svg";
 import { ReactComponent as DeleteIcon } from "../icons/Delete.svg";
 import { ReactComponent as AvatarIcon } from "../icons/Avatar.svg";
 import { ReactComponent as HideIcon } from "../icons/Hide.svg";
+import { ReactComponent as ScriptIcon } from "../icons/Pen.svg";
+import { getCurrentHubId } from "../../utils/hub-utils";
 import { FormattedMessage } from "react-intl";
+
+// Link to the script editor (/script) for a media object, offered to those who manage the room.
+function getScriptEditorUrl(hubChannel, object) {
+  const src = object.el?.components["media-loader"]?.data.src;
+  if (!hubChannel.can("update_hub") || !src || !src.startsWith("https://")) return null;
+
+  const { position, rotation, scale } = object.el.object3D;
+  const info = {
+    room: getCurrentHubId(),
+    src,
+    position: position.toArray(),
+    rotation: [rotation.x, rotation.y, rotation.z].map(THREE.MathUtils.radToDeg),
+    scale: scale.toArray()
+  };
+  // in the fragment, so file tokens never reach server logs
+  return `/script#obj=${encodeURIComponent(JSON.stringify(info))}`;
+}
 
 function MyMenuItems({ onOpenProfile }) {
   return (
@@ -63,6 +82,7 @@ function ObjectMenuItems({ hubChannel, scene, activeObject, deselectObject, onGo
   const { canRemoveObject, removeObject } = useRemoveObject(hubChannel, scene, activeObject);
   const { canGoTo, goToSelectedObject } = useGoToSelectedObject(scene, activeObject);
   const url = getObjectUrl(activeObject);
+  const scriptUrl = getScriptEditorUrl(hubChannel, activeObject);
 
   return (
     <>
@@ -81,6 +101,14 @@ function ObjectMenuItems({ hubChannel, scene, activeObject, deselectObject, onGo
           <LinkIcon />
           <span>
             <FormattedMessage id="object-menu.object-link-button" defaultMessage="Link" />
+          </span>
+        </ObjectMenuButton>
+      )}
+      {scriptUrl && (
+        <ObjectMenuButton as="a" href={scriptUrl} target="_blank" rel="noopener">
+          <ScriptIcon />
+          <span>
+            <FormattedMessage id="object-menu.script-object-button" defaultMessage="Script" />
           </span>
         </ObjectMenuButton>
       )}

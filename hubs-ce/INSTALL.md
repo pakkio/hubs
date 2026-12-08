@@ -123,6 +123,28 @@ people's code but do not remove it: read every script before approving.
 served by the `/modelli/` route in `server/hubs.caddy`. Set `ROOM` and the exit link in the bot.
 Doors do not block avatars: for a real barrier, use separate rooms.
 
+## Script button on objects
+
+This fork adds a **Script** button to the object menu (for those who can manage the room). It opens
+`/script` for that object; the approved script runs with its own copy of it, so delete the original.
+Uploaded files are copied to `/var/www/hubs-oggetti/` (owner `hubsscript`, served at `/oggetti/`)
+so that they do not expire.
+
+To use the button, build the client from this repository and use it in place of the official image:
+
+    docker build -f RetPageOriginDockerfile -t hubs-custom:1 .
+    docker save hubs-custom:1 | k3s ctr -n k8s.io images import -
+    k3s kubectl -n hcce set image deploy/hubs hubs=docker.io/library/hubs-custom:1
+
+## Spoke kits
+
+The architecture kit, rock kit and sound pack of the official Spoke point to retired servers.
+
+1. `python3 scenes/kit.py /var/www/hubs-kit` creates 40 architecture pieces, 10 rocks and 12 sounds
+   (needs Pillow). The `/kit/` route in `server/hubs.caddy` serves them.
+2. `docker build --build-arg HOST=hubs.example.org -t spoke-custom:1 spoke` points Spoke to them and
+   hides Bing and Tenor. Import and use the image as above (`deploy/spoke`).
+
 ## Not covered
 
 Backups. Save the database and the Reticulum storage volume separately.
