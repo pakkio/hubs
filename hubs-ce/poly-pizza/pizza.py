@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Poly Pizza per Spoke: tiene la chiave API sul server e conserva i modelli usati.
 /pizza/search.json?s=PAROLE,CATEGORIA   elenco nel formato "asset manifest" di Spoke
-/pizza/m/<id>.glb                       il modello, scaricato una volta e poi servito da qui"""
+/pizza/m/<id>.glb                       il modello, scaricato una volta e poi servito da qui
+/pizza/t/<id>.webp                      l'anteprima: Spoke accetta immagini solo dal proprio dominio"""
 import json, os, re, shutil, threading, time, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -43,7 +44,8 @@ def search(words, category):
         if not uid:
             continue
         creator = (m.get('Creator') or {}).get('Username', '?')
-        assets.append({'id': m['Thumbnail'], 'label': f"{m.get('Title', '?')} - {creator} ({m.get('Licence', '?')})",
+        thumb = re.fullmatch(r'https://static\.poly\.pizza/([0-9a-f-]{36})\.webp', m.get('Thumbnail', ''))
+        assets.append({'id': f'/pizza/t/{thumb.group(1)}.webp' if thumb else uid.group(1), 'label': f"{m.get('Title', '?')} - {creator} ({m.get('Licence', '?')})",
                        'url': f'm/{uid.group(1)}.glb', 'type': 'Model', 'tags': []})
     manifest = {'name': 'Poly Pizza', 'searchPlaceholder': 'Cerca su Poly Pizza (in inglese)...', 'assets': assets,
                 'tags': [{'label': name, 'value': str(i)} for i, name in enumerate(CATEGORIES)]}
@@ -54,13 +56,23 @@ def search(words, category):
     return manifest
 
 
-def model(uid):
-    path = f'{CACHE}/{uid}.glb'
+def used():
+    total = 0
+    for e in os.scandir(CACHE):
+        try:
+            total += e.stat().st_size
+        except FileNotFoundError:        # temporaneo di un altro scaricamento, gia' rinominato
+            pass
+    return total
+
+
+def cached(uid, ext='glb'):
+    path = f'{CACHE}/{uid}.{ext}'
     if not os.path.exists(path):
-        data = fetch(f'https://static.poly.pizza/{uid}.glb', {}, 30_000_000)
-        if data[:4] != b'glTF':
-            raise ValueError('non e\' un modello')
-        if sum(e.stat().st_size for e in os.scandir(CACHE)) + len(data) > 2_000_000_000 or shutil.disk_usage(CACHE).free < 10_000_000_000:
+        data = fetch(f'https://static.poly.pizza/{uid}.{ext}', {}, 30_000_000)
+        if not (data[:4] == b'glTF' if ext == 'glb' else data[:4] == b'RIFF' and data[8:12] == b'WEBP'):
+            raise ValueError('contenuto inatteso')
+        if used() + len(data) > 2_000_000_000 or shutil.disk_usage(CACHE).free < 10_000_000_000:
             raise ValueError('spazio esaurito')
         tmp = f'{path}.{threading.get_ident()}'
         with open(tmp, 'wb') as f:
@@ -87,7 +99,10 @@ class Handler(BaseHTTPRequestHandler):
         try:
             m = re.fullmatch(r'/pizza/m/([0-9a-f-]{36})\.glb', url.path)
             if m:
-                return self.reply(200, model(m.group(1)), 'model/gltf-binary', 'public, max-age=31536000', body)
+                return self.reply(200, cached(m.group(1)), 'model/gltf-binary', 'public, max-age=31536000', body)
+            m = re.fullmatch(r'/pizza/t/([0-9a-f-]{36})\.webp', url.path)
+            if m:
+                return self.reply(200, cached(m.group(1), 'webp'), 'image/webp', 'public, max-age=31536000', body)
             if url.path == '/pizza/search.json':
                 words, _, category = urllib.parse.parse_qs(url.query).get('s', [','])[0].rpartition(',')
                 if category not in [''] + [str(i) for i in range(len(CATEGORIES))]:
