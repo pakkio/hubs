@@ -156,6 +156,19 @@ server and caches the models in use (2 GB at most), so the browser never sees th
 
 Model names show author and licence: CC-BY models require crediting the author.
 
+## More providers in Spoke
+
+The patched Spoke also has tabs for Poly Haven, Wikimedia Commons (images, video), Openverse, Pixabay
+(photos, video), Freesound and GIPHY. `media/media.py` serves them through your own domain, because
+Spoke only accepts files from it; GIFs from GIPHY are not stored and go through the Hubs CORS proxy.
+
+1. Save your keys in `/etc/hubs-media/{pixabay,freesound,giphy}` (mode 600, never commit them).
+2. Copy `media.py` to `/opt/hubs-media/`, set `CORS_HOST` in `hubs-media.service`, install and enable it.
+3. Use the `/media/` route in `server/hubs.caddy` and build Spoke as above.
+
+Wikimedia may refuse downloads from clients that give no contact address in the User-Agent (`UA` in
+`media.py`). Poly Haven and each other service have their own terms: check them before commercial use.
+
 ## Not covered
 
 Backups. Save the database and the Reticulum storage volume separately.

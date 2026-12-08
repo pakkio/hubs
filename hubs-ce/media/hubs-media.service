@@ -1,0 +1,23 @@
+[Unit]
+Description=Wikimedia, Openverse, Poly Haven, Pixabay, Freesound e GIPHY per Spoke
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 -I /opt/hubs-media/media.py
+StateDirectory=hubs-media
+LoadCredential=pixabay:/etc/hubs-media/pixabay
+LoadCredential=freesound:/etc/hubs-media/freesound
+LoadCredential=giphy:/etc/hubs-media/giphy
+Environment=CORS_HOST=cors.hubs.example.org
+DynamicUser=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+MemoryMax=300M
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

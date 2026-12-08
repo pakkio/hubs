@@ -28,6 +28,13 @@ hubs.example.org, assets.hubs.example.org, stream.hubs.example.org, cors.hubs.ex
 		header @glb Content-Type model/gltf-binary
 		file_server
 	}
+	@media {
+		host hubs.example.org
+		path /media/*
+	}
+	handle @media {
+		reverse_proxy 127.0.0.1:9414
+	}
 	@pizza {
 		host hubs.example.org
 		path /pizza/*
