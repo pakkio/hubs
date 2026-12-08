@@ -13,10 +13,9 @@ function save() {
 }
 // nomi che non si possono registrare dal web
 const RESERVED = new Set(['admin', 'administrator', 'root']);
-// codici di invito monouso, creati da users.py: codice -> {per, usato_da}
-const INVITES = `${process.env.STATE_DIRECTORY}/invites.json`;
-const invites = fs.existsSync(INVITES) ? JSON.parse(fs.readFileSync(INVITES)) : {};
-const free = code => Object.hasOwn(invites, code) && !invites[code].usato_da;
+// un solo codice di invito per tutti, creato da users.py; senza codice le registrazioni sono chiuse
+const CODE = `${process.env.STATE_DIRECTORY}/invite`;
+const INVITE = fs.existsSync(CODE) ? fs.readFileSync(CODE, 'utf8').trim() : '';
 const signups = new Map(); // ip -> orari delle ultime registrazioni
 const secureContext = tls.createSecureContext({ cert: fs.readFileSync(`${CRED}/cert`), key: fs.readFileSync(`${CRED}/key`) });
 const pending = new Map(); // topic -> funzione che riceve il link
@@ -144,9 +143,9 @@ async function signup(res, ip, name, password, repeat, invite) {
   // soglia alta: una classe condivide lo stesso indirizzo, e i codici non sono indovinabili
   if (locked('invito:' + ip, 30)) return no('Troppi tentativi. Riprova tra 15 minuti.', 429);
   const code = invite.trim().toUpperCase();
-  if (!free(code)) {
+  if (!INVITE || code !== INVITE) {
     failed('invito:' + ip); console.log('codice di invito non valido da', ip);
-    return no('Codice di invito non valido o già usato.', 403);
+    return no('Codice di invito non valido.', 403);
   }
   if (recent.length >= 40) return no('Troppe registrazioni da questo indirizzo. Riprova più tardi.', 429);
   if (!/^[a-z0-9._-]{3,32}$/.test(name)) return no('Nome non valido: 3-32 caratteri tra lettere, numeri, punto, trattino.');
@@ -155,11 +154,8 @@ async function signup(res, ip, name, password, repeat, invite) {
   const salt = crypto.randomBytes(16), hash = await scrypt(password, salt);
   if (RESERVED.has(name) || Object.hasOwn(users, name)) return no('Nome non disponibile.', 409);
   if (Object.keys(users).length >= 500) return no('Registrazioni chiuse.', 403);
-  if (!free(code)) return no('Codice di invito non valido o già usato.', 403);
   users[name] = { salt: salt.toString('hex'), hash: hash.toString('hex'), email: `${name}@users.invalid`, admin: false };
-  invites[code].usato_da = name;
   save();
-  fs.writeFileSync(INVITES, JSON.stringify(invites), { mode: 0o600 });
   signups.set(ip, [...recent, Date.now()]);
   console.log('nuovo account', name, 'da', ip);
   await enter(res, name, users[name]);
