@@ -15,6 +15,17 @@ hubs.example.org, assets.hubs.example.org, stream.hubs.example.org, cors.hubs.ex
 	handle @script {
 		reverse_proxy 127.0.0.1:9412
 	}
+	@modelli {
+		host hubs.example.org
+		path /modelli/*
+	}
+	handle @modelli {
+		root * /var/www/hubs-modelli
+		uri strip_prefix /modelli
+		header Access-Control-Allow-Origin *
+		header Content-Type model/gltf-binary
+		file_server
+	}
 	handle @accesso {
 		reverse_proxy 127.0.0.1:9411
 	}

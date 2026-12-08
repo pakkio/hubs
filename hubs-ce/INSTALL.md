@@ -102,18 +102,26 @@ There is no click event: `on_grab` is the way to detect a touch (call `obj.relea
 
 ## Scripts written by users
 
-`/script` lets signed-in users write a script for rooms they created. An admin reads and approves it;
+`/script` lets signed-in users write a Python or Lua script for rooms they created. An admin reads and approves it;
 it then runs in a Docker container without network. Needs Docker and the bot runner above.
 
 1. `useradd --system --no-create-home --shell /usr/sbin/nologin hubsscript`
 2. `install -d -m 750 -o root -g hubsscript /var/lib/hubs-scripts /var/lib/hubs-scripts/logs` and
    `install -d -m 700 -o hubsscript -g hubsscript /var/lib/hubs-scripts/scripts`
-3. Copy `user-scripts/*.py` to `/opt/hubs-scripts/` and run `docker pull python:3.13-alpine`.
+3. Copy `user-scripts/*.py` and `shim.lua` to `/opt/hubs-scripts/`, run `docker pull python:3.13-alpine`
+   and `docker build -t hubs-lua:1 user-scripts/lua`.
 4. Set `HUBS_URL` in both service files, install and enable them.
 5. Use the `/script` route in `server/hubs.caddy`.
 
 Limits: 10 scripts per user, 30 running at once. Containers reduce the risk of running other
 people's code but do not remove it: read every script before approving.
+
+## Example escape room
+
+`bots/escape.py`: touch a lamp to reveal a number, type it in chat to open a door.
+`python3 scenes/escape_models.py` writes the three models to `/var/www/hubs-modelli/` (create it first),
+served by the `/modelli/` route in `server/hubs.caddy`. Set `ROOM` and the exit link in the bot.
+Doors do not block avatars: for a real barrier, use separate rooms.
 
 ## Not covered
 

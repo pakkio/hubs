@@ -4,7 +4,8 @@ Tutto cio' che arriva dallo script o dai suoi file e' considerato non fidato."""
 import asyncio, glob, grp, hashlib, importlib.util, json, math, os, re, stat, sys, time, types
 
 BASE = '/var/lib/hubs-scripts'
-IMAGE = 'python:3.13-alpine'
+LANGS = {'python': ('python:3.13-alpine', 'shim.py', ['python3', '-I', '-u']),
+         'lua': ('hubs-lua:1', 'shim.lua', ['lua5.4'])}
 MAX_RUNNING = 30
 sys.dont_write_bytecode = True
 spec = importlib.util.spec_from_file_location('runner', '/opt/hubs-bots/runner.py')
@@ -12,8 +13,10 @@ runner = importlib.util.module_from_spec(spec); spec.loader.exec_module(runner)
 GID = grp.getgrnam('hubsscript').gr_gid
 
 
-def digest(room, code):
-    return hashlib.sha256(f'{room}\n{code}'.encode()).hexdigest()
+def digest(room, code, lang='python'):
+    # l'approvazione vale per questa stanza, questo testo e questo linguaggio
+    head = room if lang == 'python' else f'{lang}:{room}'
+    return hashlib.sha256(f'{head}\n{code}'.encode()).hexdigest()
 
 
 def log(sid, text):
@@ -35,7 +38,8 @@ def approved():
                 assert stat.S_ISREG(os.fstat(f.fileno()).st_mode)
                 d = json.loads(f.read(100_000))
             assert re.fullmatch(r'[a-f0-9]{12}', sid) and re.fullmatch(r'[A-Za-z0-9]{7}', d['room'])
-            if d.get('approved') == digest(d['room'], d['code']):
+            lang = d.get('lang', 'python')
+            if lang in LANGS and d.get('approved') == digest(d['room'], d['code'], lang):
                 found[sid] = d
         except Exception:
             continue
@@ -105,12 +109,13 @@ class Sandbox:
 
     async def run(self):
         name = f'hubs-script-{self.sid}'
+        image, shim, interpreter = LANGS[self.data.get('lang', 'python')]
         await (await asyncio.create_subprocess_exec('docker', 'rm', '-f', name, stdout=-3, stderr=-3)).wait()
         self.proc = await asyncio.create_subprocess_exec(
             'docker', 'run', '--rm', '-i', '--name', name, '--label', 'hubs-script=1', '--network', 'none', '--read-only',
             '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--pids-limit', '32', '--memory', '96m',
             '--memory-swap', '96m', '--cpus', '0.2', '--cpu-shares', '128', '--ulimit', 'nofile=64', '--user', '65534:65534', '--log-driver', 'none',
-            '-v', '/opt/hubs-scripts/shim.py:/shim.py:ro', IMAGE, 'python3', '-I', '-u', '/shim.py',
+            '-v', f'/opt/hubs-scripts/{shim}:/{shim}:ro', image, *interpreter, f'/{shim}',
             stdin=-1, stdout=-1, stderr=-3, limit=2**16)
         connection = None
         try:

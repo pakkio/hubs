@@ -10,8 +10,10 @@ MAX_PER_USER, MAX_TOTAL, MAX_CODE = 10, 500, 20_000
 lock = threading.Lock()
 
 
-def digest(room, code):
-    return hashlib.sha256(f'{room}\n{code}'.encode()).hexdigest()
+def digest(room, code, lang='python'):
+    # l'approvazione vale per questa stanza, questo testo e questo linguaggio
+    head = room if lang == 'python' else f'{lang}:{room}'
+    return hashlib.sha256(f'{head}\n{code}'.encode()).hexdigest()
 
 
 def hubs(path, token):
@@ -59,8 +61,10 @@ def view(sid, d):
             tail = f.read()[-2000:]
     except OSError:
         tail = ''
-    return {'id': sid, 'room': d['room'], 'room_name': d['room_name'], 'code': d['code'], 'author': d['author'],
-            'approved': d.get('approved') == digest(d['room'], d['code']), 'hash': digest(d['room'], d['code']), 'log': tail}
+    lang = d.get('lang', 'python')
+    mark = digest(d['room'], d['code'], lang)
+    return {'id': sid, 'lang': lang, 'room': d['room'], 'room_name': d['room_name'], 'code': d['code'], 'author': d['author'],
+            'approved': d.get('approved') == mark, 'hash': mark, 'log': tail}
 
 
 def action(me, m):
@@ -69,7 +73,9 @@ def action(me, m):
     d = scripts.get(sid)
     mine = d and d['owner'] == me['account']
     if kind == 'save':
-        room, code = str(m.get('room', '')), str(m.get('code', ''))
+        room, code, lang = str(m.get('room', '')), str(m.get('code', '')), m.get('lang', 'python')
+        if lang not in ('python', 'lua'):
+            return 400, 'Linguaggio non valido.'
         if sid and not mine:
             return 403, 'Puoi modificare solo i tuoi script.'
         if not re.fullmatch(r'[A-Za-z0-9]{7}', room) or (room not in me['rooms'] and not me['admin']):
@@ -80,7 +86,7 @@ def action(me, m):
             if len(scripts) >= MAX_TOTAL or sum(s['owner'] == me['account'] for s in scripts.values()) >= MAX_PER_USER:
                 return 403, f'Limite raggiunto ({MAX_PER_USER} script a testa).'
             sid = secrets.token_hex(6)
-        store(sid, {'owner': me['account'], 'author': str(m.get('author', ''))[:60], 'room': room,
+        store(sid, {'owner': me['account'], 'author': str(m.get('author', ''))[:60], 'room': room, 'lang': lang,
                     'room_name': me['rooms'].get(room, room), 'code': code, 'approved': None})
         return 200, 'Salvato. In attesa di approvazione.'
     if not d:
@@ -93,7 +99,7 @@ def action(me, m):
         return 200, 'Fermato.'
     if kind == 'approve' and me['admin']:
         # si approva esattamente il testo che l'admin ha visto
-        if m.get('hash') != digest(d['room'], d['code']):
+        if m.get('hash') != digest(d['room'], d['code'], d.get('lang', 'python')):
             return 409, "Lo script e' cambiato: ricarica e rileggi."
         store(sid, {**d, 'approved': m['hash']})
         return 200, 'Approvato: parte tra pochi secondi.'
@@ -102,8 +108,8 @@ def action(me, m):
 
 PAGE = r'''<!doctype html><html lang="it"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Script</title>
 <style>body{font:15px system-ui;background:#2b2530;color:#f4ead5;max-width:860px;margin:20px auto;padding:0 12px}textarea{width:100%;box-sizing:border-box;height:300px;font:13px monospace;border-radius:6px;padding:8px}pre{background:#1b1720;padding:8px;border-radius:6px;overflow:auto;max-height:260px}button,select{font:inherit;padding:7px 12px;margin:4px 4px 4px 0;border-radius:6px;border:0}button{background:#b48a3c;color:#1b140a;font-weight:600}section{border-top:1px solid #555;margin-top:18px;padding-top:8px}a{color:#f4ead5}</style>
-<h1>Script Python per le tue stanze</h1><p id="msg">Carico...</p>
-<div id="editor" hidden><select id="room"></select> <input id="other" placeholder="codice stanza (admin)" hidden>
+<h1>Script Python o Lua per le tue stanze</h1><p id="msg">Carico...</p>
+<div id="editor" hidden><select id="lang"><option value="python">Python</option><option value="lua">Lua</option></select> <select id="room"></select> <input id="other" placeholder="codice stanza (admin)" hidden>
 <textarea id="code" spellcheck="false"></textarea><button id="save">Salva e chiedi approvazione</button><button id="new">Nuovo</button></div>
 <div id="list"></div>
 <script nonce="NONCE">
@@ -112,6 +118,8 @@ const creds = (JSON.parse(localStorage.getItem('___hubs_store') || '{}').credent
 const author = (creds.email || '').split('@')[0];
 let current = null, me = null;
 const EXAMPLE = 'NAME = "Guida"\n\nasync def on_enter(room, user):\n    await room.say(f"Benvenuto, {user.name}!")\n\nasync def on_chat(room, user, text):\n    if text == "!ciao":\n        await room.say("Ciao!")\n';
+const LUA = 'NAME = "Guida"\n\nfunction on_enter(room, user)\n  room:say("Benvenuto, " .. user.name .. "!")\nend\n\nfunction on_chat(room, user, text)\n  if text == "!ciao" then room:say("Ciao!") end\nend\n';
+const example = () => $('lang').value === 'lua' ? LUA : EXAMPLE;
 async function api(body) {
   const r = await fetch('/script/api', { method: body ? 'POST' : 'GET', headers: { Authorization: 'Bearer ' + creds.token, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
   const j = await r.json();
@@ -131,17 +139,19 @@ async function refresh() {
   $('editor').hidden = false;
   $('list').replaceChildren(...j.scripts.map(s => {
     const box = el('section');
-    box.append(el('h3', s.room_name + ' — ' + (s.approved ? 'approvato' : 'in attesa')), el('div', 'autore: ' + (s.author || '?') + ' (account ' + s.owner + ')'), el('pre', s.code));
+    box.append(el('h3', s.room_name + ' — ' + (s.lang === 'lua' ? 'Lua' : 'Python') + ' — ' + (s.approved ? 'approvato' : 'in attesa')), el('div', 'autore: ' + (s.author || '?') + ' (account ' + s.owner + ')'), el('pre', s.code));
     if (s.log) box.append(el('pre', s.log));
-    if (s.owner === me.account) box.append(button('Modifica', () => { current = s.id; $('code').value = s.code; $('room').value = s.room; scrollTo(0, 0); }));
+    if (s.owner === me.account) box.append(button('Modifica', () => { current = s.id; $('lang').value = s.lang; $('code').value = s.code; $('room').value = s.room; scrollTo(0, 0); }));
     if (me.admin && !s.approved) box.append(button('Approva ed esegui', () => act({ action: 'approve', id: s.id, hash: s.hash })));
     if (s.approved) box.append(button('Ferma', () => act({ action: 'stop', id: s.id })));
     box.append(button('Elimina', () => confirm('Eliminare lo script?') && act({ action: 'delete', id: s.id })));
     return box;
   }));
 }
-$('save').onclick = () => act({ action: 'save', id: current, room: $('other').value.trim() || $('room').value, code: $('code').value, author });
-$('new').onclick = () => { current = null; $('code').value = EXAMPLE; };
+$('save').onclick = () => act({ action: 'save', id: current, room: $('other').value.trim() || $('room').value, code: $('code').value, lang: $('lang').value, author });
+$('new').onclick = () => { current = null; $('code').value = example(); };
+// cambiando linguaggio si sostituisce solo un esempio non modificato
+$('lang').onchange = () => { if ([EXAMPLE, LUA, ''].includes($('code').value)) $('code').value = example(); };
 $('code').value = EXAMPLE;
 function signin() { const a = el('a', 'Accedi'); a.href = '/accesso'; $('msg').replaceChildren(a, ' per scrivere script, poi torna qui.'); }
 if (!creds.token) signin(); else refresh().catch(signin);
