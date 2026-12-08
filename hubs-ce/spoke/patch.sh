@@ -12,11 +12,12 @@ sed -i -E \
   -e "s#\"Hubs Sound Pack\",\"https://assets-prod\.reticulum\.io\.invalid/hubs-sound-pack/asset-manifest\.json\"#\"Suoni\",\"https://$HOST/kit/suoni/asset-manifest.json\"#g" \
   -e 's#this\.name="(Bing Images|Bing Videos|Tenor GIFs)"#this.name="\1",this.experimental=!0#g' \
   "$F"
-# scheda Poly Pizza con ricerca dal vivo (la chiave resta nel servizio pizza.py)
+# scheda Poly Pizza con ricerca dal vivo (la chiave resta nel servizio pizza.py).
+# s.tags non va mai riassegnato: Spoke azzererebbe la scelta ripetendo la ricerca all'infinito.
 must 'n\.registerSource\(new hm\(n\)\)'
 must 'class hm extends Pa\{'
 PIZZA=$(cat <<END
-n.registerSource(function(s){s.searchDebounceTimeout=500;s.searchPlaceholder="Cerca su Poly Pizza (in inglese)...";s.tags=[];s.search=async function(p){const c=p.tags?(p.tags.length?p.tags[0].value:""):"";const t=new Pa(this.editor,"Poly Pizza","https://$HOST/pizza/search.json?s="+encodeURIComponent((p.query?p.query:"")+","+c));await t.load();this.tags=t.tags;for(const a of t.assets){a.thumbnailUrl=a.id;a.initialProps.initialScale="fit"}return{results:t.assets,hasMore:!1}};return s}(new Pa(n,"Poly Pizza","https://$HOST/pizza/search.json"))),
+n.registerSource(function(s){s.searchDebounceTimeout=500;s.searchPlaceholder="Cerca su Poly Pizza (in inglese)...";s.tags=["Cibo","Oggetti sparsi","Armi","Trasporti","Arredi","Oggetti","Natura","Animali","Edifici","Persone","Scene","Altro"].map(function(l,i){return{label:l,value:String(i)}});s.searchLegalCopy="Search by Poly Pizza";s.search=async function(p){const c=p.tags?(p.tags.length?p.tags[0].value:""):"";const t=new Pa(this.editor,"Poly Pizza","https://$HOST/pizza/search.json?s="+encodeURIComponent((p.query?p.query:"")+","+c));await t.load();for(const a of t.assets){a.thumbnailUrl=a.id;a.initialProps.initialScale="fit"}return{results:t.assets,hasMore:!1}};return s}(new Pa(n,"Poly Pizza","https://$HOST/pizza/search.json"))),
 END
 )
 sed -i "s|n\.registerSource(new hm(n))|${PIZZA}n.registerSource(new hm(n))|" "$F"

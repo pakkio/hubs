@@ -104,8 +104,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_HEAD(self):                              # Hubs controlla cosi' il tipo di un indirizzo
         self.do_GET(body=False)
 
-    def log_message(self, *a):
-        pass
+    def log_message(self, fmt, *a):
+        print(self.command, self.path[:150], a[1] if len(a) > 1 else '', flush=True)
 
 
 ThreadingHTTPServer(('127.0.0.1', 9413), Handler).serve_forever()
