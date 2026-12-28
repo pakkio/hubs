@@ -1,0 +1,7 @@
+[Unit]
+Description=Elenco delle stanze di Hubs per la pagina /stanze
+After=k3s.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /opt/hubs-scripts/rooms.py

@@ -1,0 +1,10 @@
+[Unit]
+Description=Aggiorna l'elenco delle stanze ogni minuto
+
+[Timer]
+OnBootSec=60
+OnUnitInactiveSec=60
+AccuracySec=5
+
+[Install]
+WantedBy=timers.target

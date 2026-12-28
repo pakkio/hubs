@@ -102,6 +102,7 @@ import { NotificationsContainer } from "./room/NotificationsContainer";
 import { usePermissions } from "./room/hooks/usePermissions";
 import { ChatContextProvider } from "./room/contexts/ChatContext";
 import ChatToolbarButton from "./room/components/ChatToolbarButton/ChatToolbarButton";
+import { ReactComponent as ScriptIcon } from "./icons/Pen.svg";
 import SeePlansCTA from "./room/components/SeePlansCTA/SeePlansCTA";
 
 const avatarEditorDebug = qsTruthy("avatarEditorDebug");
@@ -1650,6 +1651,13 @@ class UIRoot extends Component {
                       <ChatToolbarButton
                         onClick={() => this.toggleSidebar("chat", { chatPrefix: "", chatAutofocus: false })}
                         selected={this.state.sidebarId === "chat"}
+                      />
+                    )}
+                    {!isLockedDownDemo && this.props.hubChannel.can("update_hub") && (
+                      <ToolbarButton
+                        icon={<ScriptIcon />}
+                        label={<FormattedMessage id="toolbar.room-script-button" defaultMessage="Room script" />}
+                        onClick={() => window.open(`/script#room=${this.props.hubChannel.hubId}`, "_blank", "noopener")}
                       />
                     )}
                     {entered && isThisMobileVR && (

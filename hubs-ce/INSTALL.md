@@ -118,6 +118,10 @@ The editor highlights Lua and Python. **Debug** runs a script in the same kind o
 and breakpoints. Admins can debug any script; authors only the exact version that is approved. Limits: 1000 steps,
 20 seconds, 2 debug runs at once. After updating, copy the files as in step 3 and restart both services.
 
+`/stanze` lists rooms with filters by word and creator, sorted by date or name (admins see all rooms, others their own
+and the public ones). Copy `user-scripts/hubs-rooms.service` and `hubs-rooms.timer` to `/etc/systemd/system/` and run
+`systemctl enable --now hubs-rooms.timer`. The room toolbar has a **Room script** button next to Chat.
+
 Limits: 10 scripts per user, 30 running at once. Containers reduce the risk of running other
 people's code but do not remove it: read every script before approving.
 

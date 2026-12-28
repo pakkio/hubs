@@ -6,6 +6,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 HUBS = os.environ['HUBS_URL']
 DIR = '/var/lib/hubs-scripts/scripts'
 LOGS = '/var/lib/hubs-scripts/logs'
+ROOMS = '/var/lib/hubs-scripts/rooms.json'
 COPIES = '/var/www/hubs-oggetti'
 TYPES = {'model/gltf-binary': 'glb', 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp',
          'video/mp4': 'mp4', 'video/webm': 'webm', 'audio/mpeg': 'mp3', 'application/pdf': 'pdf'}
@@ -198,7 +199,7 @@ PAGE = r'''<!doctype html><html lang="it"><meta charset="utf-8"><meta name="view
 .ed{position:relative;height:300px;background:#1b1720;border-radius:6px}.ed pre,.ed textarea{position:absolute;inset:0;margin:0;padding:8px;border:0;font:13px/18px monospace;white-space:pre;tab-size:4;box-sizing:border-box;width:100%;height:100%;max-height:none;letter-spacing:0}.ed pre{overflow:hidden;pointer-events:none}.ed textarea{background:transparent;color:transparent;caret-color:#fff;overflow:auto;resize:none}
 .k{color:#e8a2d0}.s{color:#a8d58a}.c{color:#8d8596;font-style:italic}.n{color:#8fc7f0}.f{color:#f0c674}
 #dbg textarea{height:80px}#src{font:13px/18px monospace;background:#1b1720;border-radius:6px;overflow:auto;max-height:320px;padding:4px 0}#src div{white-space:pre;display:flex;min-height:18px}#src b{width:44px;flex:none;text-align:right;padding-right:10px;color:#8d8596;font-weight:400;cursor:pointer;user-select:none}#src b.bp{background:#a33;color:#fff}#src .cur{background:#5a4a24}#vars,#out{white-space:pre-wrap}.v{color:#7fe0d0;font-style:italic}</style>
-<h1>Script Python o Lua per le tue stanze</h1><p id="msg">Carico...</p><p id="target"></p>
+<p><a href="/stanze">Elenco delle stanze</a></p><h1>Script Python o Lua per le tue stanze</h1><p id="msg">Carico...</p><p id="target"></p>
 <div id="editor" hidden><select id="lang"><option value="python">Python</option><option value="lua">Lua</option></select> <select id="room"></select> <input id="other" placeholder="codice stanza (admin)" hidden>
 <div class="ed"><pre aria-hidden="true" id="paint"></pre><textarea id="code" spellcheck="false" wrap="off" autocapitalize="off" autocomplete="off"></textarea></div><button id="save">Salva e chiedi approvazione</button><button id="new">Nuovo</button></div>
 <section id="dbg" hidden><h3 id="dbgname"></h3><p>Stanza simulata: nulla arriva in quella vera. on_start parte da solo; gli altri eventi uno per riga (enter, chat !ciao, grab, approach, timer, tick, join, leave).</p>
@@ -221,7 +222,8 @@ const OBJ_LUA = 'function on_grab(room, obj, user)\n  room:say(user.name .. " ha
 // il pulsante Script nel menu dell'oggetto passa qui i suoi dati
 let target = null;
 try { if (location.hash.startsWith('#obj=')) target = JSON.parse(decodeURIComponent(location.hash.slice(5))); } catch (e) {}
-only = target && target.room;
+const here = (location.hash.match(/^#room=([A-Za-z0-9]{7})$/) || [])[1] || (target && target.room) || null;
+only = here;
 const example = () => $('lang').value === 'lua' ? (target ? OBJ_LUA : LUA) : (target ? OBJ_PY : EXAMPLE);
 async function api(body) {
   const r = await fetch('/script/api', { method: body ? 'POST' : 'GET', headers: { Authorization: 'Bearer ' + creds.token, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
@@ -336,14 +338,15 @@ async function refresh() {
   $('room').replaceChildren(...Object.entries(me.rooms).map(([id, name]) => { const o = el('option', name + ' (' + id + ')'); o.value = id; return o; }));
   $('other').hidden = !me.admin;
   $('editor').hidden = false;
+  if (here && !target) { if (here in me.rooms) $('room').value = here; else if (me.admin) $('other').value = here; }
   if (target) {
     $('target').textContent = 'Script per l\'oggetto: ' + target.src.split('?')[0] + ' — nella stanza compare una sua copia: dopo l\'approvazione elimina l\'originale.';
     if (target.room in me.rooms) $('room').value = target.room; else if (me.admin) $('other').value = target.room;
   }
   const shown = j.scripts.filter(s => !only || s.room === only);
-  $('filter').hidden = !(target || only);
+  $('filter').hidden = !here;
   $('filter').replaceChildren(el('span', only ? 'Script di questa stanza: ' + shown.length + ' ' : 'Tutti gli script '),
-    button(only ? 'Mostra tutti' : 'Solo questa stanza', () => { only = only ? null : target.room; refresh(); }));
+    button(only ? 'Mostra tutti' : 'Solo questa stanza', () => { only = only ? null : here; refresh(); }));
   $('list').replaceChildren(...shown.map(s => {
     const box = el('section');
     if (s.object) box.append(el('div', 'oggetto: ' + s.object.src.split('?')[0]));
@@ -368,6 +371,59 @@ if (!creds.token) signin(); else refresh().catch(signin);
 </script></html>'''
 
 
+def rooms_for(me):
+    # l'admin vede tutte le stanze; gli altri le proprie e quelle pubbliche
+    with open(ROOMS) as f:
+        rooms = json.load(f)
+    return [{'sid': r['sid'], 'slug': r['slug'], 'name': r['name'], 'description': r['description'], 'created': r['created'],
+             'creator': r['creator'] or f"account {r['owner']}", 'mine': r['owner'] == me['account']}
+            for r in rooms if me['admin'] or r['owner'] == me['account'] or r['public']]
+
+
+ROOMS_PAGE = r'''<!doctype html><html lang="it"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Stanze</title>
+<style>body{font:15px system-ui;background:#2b2530;color:#f4ead5;max-width:860px;margin:20px auto;padding:0 12px}input,select{font:inherit;padding:7px;margin:4px 8px 4px 0;border-radius:6px;border:0}li{list-style:none;border-top:1px solid #555;padding:10px 0}ul{padding:0}a{color:#f0c674;margin-right:12px}small{display:block;color:#b9aec2}</style>
+<h1>Stanze</h1><p id="msg">Carico...</p>
+<div id="tools" hidden><input id="word" type="search" placeholder="filtra per parola"><select id="creator"></select>
+<select id="sort"><option value="new">Data: più recenti</option><option value="old">Data: più vecchie</option><option value="az">Nome: A-Z</option><option value="za">Nome: Z-A</option></select>
+<label><input id="mine" type="checkbox"> solo le mie</label></div>
+<ul id="list"></ul>
+<script nonce="NONCE">
+const $ = id => document.getElementById(id);
+const creds = (JSON.parse(localStorage.getItem('___hubs_store') || '{}').credentials) || {};
+let rooms = [], admin = false;
+function el(tag, text) { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; return e; }
+function link(text, href) { const a = el('a', text); a.href = href; return a; }
+const plain = t => t.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
+function show() {
+  const words = plain($('word').value).split(/\s+/).filter(Boolean), who = $('creator').value, order = $('sort').value;
+  const found = rooms.filter(r => words.every(w => plain(r.name + ' ' + r.description).includes(w)) && (!who || r.creator === who) && (!$('mine').checked || r.mine));
+  found.sort((a, b) => order === 'az' ? a.name.localeCompare(b.name, 'it') : order === 'za' ? b.name.localeCompare(a.name, 'it') :
+    order === 'old' ? a.created.localeCompare(b.created) : b.created.localeCompare(a.created));
+  $('msg').textContent = found.length + ' stanze su ' + rooms.length;
+  $('list').replaceChildren(...found.map(r => {
+    const li = el('li');
+    li.append(link(r.name, '/' + r.sid + '/' + r.slug));
+    if (admin || r.mine) li.append(link('script', '/script#room=' + r.sid));
+    li.append(el('small', r.creator + ' · ' + new Date(r.created + 'Z').toLocaleDateString('it-IT') + (r.description ? ' · ' + r.description : '')));
+    return li;
+  }));
+}
+function signin() { $('msg').replaceChildren(link('Accedi', '/accesso'), ' per vedere le stanze, poi torna qui.'); }
+async function start() {
+  const r = await fetch('/stanze/api', { headers: { Authorization: 'Bearer ' + creds.token } });
+  const j = await r.json();
+  if (r.status === 401) return signin();
+  if (!r.ok) throw new Error(j.message);
+  rooms = j.rooms; admin = j.admin;
+  $('creator').replaceChildren(...['', ...[...new Set(rooms.map(x => x.creator))].sort()].map(c => { const o = el('option', c || 'Tutti i creatori'); o.value = c; return o; }));
+  $('tools').hidden = false;
+  for (const id of ['word', 'creator', 'sort', 'mine']) $(id).oninput = show;
+  show();
+}
+if (!creds.token) signin(); else start().catch(e => { $('msg').textContent = e.message || 'Errore.'; });
+</script></html>'''
+
+
 class Handler(BaseHTTPRequestHandler):
     timeout = 30
 
@@ -388,9 +444,18 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(401, {'message': 'Accedi di nuovo da /accesso.'})
 
     def do_GET(self):
-        if self.path.rstrip('/') == '/script':
+        if self.path == '/stanze/api':
+            me = self.who()
+            if not me:
+                return
+            try:
+                return self.reply(200, {'rooms': rooms_for(me), 'admin': me['admin']})
+            except OSError:
+                return self.reply(503, {'message': 'Elenco non ancora disponibile: riprova tra un minuto.'})
+        if self.path.rstrip('/') in ('/script', '/stanze'):
             nonce = secrets.token_urlsafe(16)
-            return self.reply(200, PAGE.replace('NONCE', nonce), 'text/html',
+            page = PAGE if self.path.rstrip('/') == '/script' else ROOMS_PAGE
+            return self.reply(200, page.replace('NONCE', nonce), 'text/html',
                               f"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'")
         if self.path != '/script/api':
             return self.reply(404, {'message': 'non trovato'})
