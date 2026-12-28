@@ -6,6 +6,7 @@ import { CreateRoomButton } from "./CreateRoomButton";
 import { PWAButton } from "./PWAButton";
 import { useFavoriteRooms } from "./useFavoriteRooms";
 import { usePublicRooms } from "./usePublicRooms";
+import { useMyScenes } from "./useMyScenes";
 import styles from "./HomePage.scss";
 import { AuthContext } from "../auth/AuthContext";
 import { createAndRedirectToNewHub } from "../../utils/phoenix-utils";
@@ -28,6 +29,7 @@ export function HomePage() {
 
   const { results: favoriteRooms } = useFavoriteRooms();
   const { results: publicRooms } = usePublicRooms();
+  const { results: myScenes } = useMyScenes();
 
   const sortedFavoriteRooms = Array.from(favoriteRooms).sort((a, b) => b.member_count - a.member_count);
   const sortedPublicRooms = Array.from(publicRooms).sort((a, b) => b.member_count - a.member_count);
@@ -156,6 +158,28 @@ export function HomePage() {
                   <MediaTile
                     key={room.id}
                     entry={room}
+                    processThumbnailUrl={(entry, width, height) =>
+                      scaledThumbnailUrlFor(entry.images.preview.url, width, height)
+                    }
+                  />
+                );
+              })}
+            </MediaGrid>
+          </Column>
+        </Container>
+      )}
+      {auth.isSignedIn && myScenes.length > 0 && (
+        <Container className={styles.roomsContainer}>
+          <h3 className={styles.roomsHeading}>
+            <FormattedMessage id="home-page.my-scenes" defaultMessage="My Scenes" />
+          </h3>
+          <Column grow padding className={styles.rooms}>
+            <MediaGrid center>
+              {myScenes.map(scene => {
+                return (
+                  <MediaTile
+                    key={scene.id}
+                    entry={scene}
                     processThumbnailUrl={(entry, width, height) =>
                       scaledThumbnailUrlFor(entry.images.preview.url, width, height)
                     }
