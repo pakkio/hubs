@@ -78,7 +78,11 @@ export function HomePage() {
             <AppLogo />
           </div>
           <div className={styles.appInfo}>
-            <div className={styles.appDescription}>{configs.translation("app-description")}</div>
+            <div className={styles.appDescription}>
+              <a href="/stanze" style={{ color: "inherit" }}>
+                {configs.translation("app-description")}
+              </a>
+            </div>
             <Button as="a" href="/stanze" preset="landing">
               <FormattedMessage id="home-page.enter-room-button" defaultMessage="Enter a room" />
             </Button>
