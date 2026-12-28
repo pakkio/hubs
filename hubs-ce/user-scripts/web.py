@@ -280,7 +280,7 @@ function show(n) {
   [...$('src').children].forEach((row, i) => row.classList.toggle('cur', !!s && i + 1 === s.line));
   if (s) $('src').children[s.line - 1]?.scrollIntoView({ block: 'nearest' });
   $('pos').textContent = s ? 'passo ' + (step + 1) + ' di ' + steps.length + ' — riga ' + s.line + ' in ' + s.where : '';
-  $('vars').textContent = s ? 'Locali:\n' + listing(s.locals) + '\nGlobali:\n' + listing(s.globals) : '';
+  $('vars').textContent = s ? 'Pila delle chiamate:\n' + (s.stack || []).map((f, i) => '  #' + i + ' ' + f.where + ' (riga ' + f.line + ')').join('\n') + '\nLocali:\n' + listing(s.locals) + '\nGlobali:\n' + listing(s.globals) : '';
   // uscite prodotte fino al passo successivo
   $('out').textContent = outputs.filter(o => o.at <= step || step >= steps.length - 1).map(o => o.text).join('\n');
 }

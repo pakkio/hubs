@@ -100,7 +100,11 @@ async def debug(code, target, events):
                 send({'log': f'interrotto dopo {MAX_STEPS} passi'})
                 os._exit(0)
             here = {} if frame.f_locals is ns or frame.f_code.co_name == '<module>' else visible(frame.f_locals)
-            send({'step': {'line': frame.f_lineno, 'where': frame.f_code.co_name, 'locals': here, 'globals': visible(ns)}})
+            stack, f = [], frame
+            while f and f.f_code.co_filename == 'script' and len(stack) < 15:
+                stack.append({'where': f.f_code.co_name, 'line': f.f_lineno})
+                f = f.f_back
+            send({'step': {'stack': stack, 'line': frame.f_lineno, 'where': frame.f_code.co_name, 'locals': here, 'globals': visible(ns)}})
         return trace
 
     user = User({'id': 'u1', 'name': 'Prova', 'in_room': True, 'position': [0, 1.6, 0]})
@@ -134,7 +138,7 @@ async def debug(code, target, events):
             send({'log': '> ' + name})
             await fn(room, *args)
     except BaseException:
-        send({'log': traceback.format_exc(limit=-3)[-800:]})
+        send({'log': traceback.format_exc(limit=-12)[-2000:]})
     finally:
         sys.settrace(None)
 CALLBACKS = ('on_start', 'on_join', 'on_enter', 'on_leave', 'on_chat', 'on_timer', 'on_tick', 'on_grab', 'on_approach')

@@ -51,7 +51,8 @@ end
 
 local function run(fn, ...)
   local ok, err = xpcall(fn, debug.traceback, ...)
-  if not ok then send({ log = tostring(err):sub(1, 800) }) end
+  -- la traccia si ferma al codice dell'utente
+  if not ok then send({ log = tostring(err):gsub("\n\t%[C%]: in function 'xpcall'.*", ""):sub(1, 800) }) end
   return ok
 end
 
@@ -94,7 +95,20 @@ local function debugger(code, target, events)
     for k, v in pairs(_G) do
       if not known[k] and type(v) ~= "function" and count < 20 then globals[tostring(k):sub(1, 40)], count = short(v), count + 1 end
     end
-    send({ step = { line = line, where = info.name or "script", locals = here, globals = globals } })
+    local stack = {}
+    for level = 2, 40 do
+      local f = debug.getinfo(level, "Slnf")
+      if not f or #stack == 15 then break end
+      if f.source == "=script" then
+        local name = f.name or (f.what == "main" and "script")
+        -- le funzioni chiamate dal gestore non hanno un nome: lo si cerca tra le globali
+        for k, v in pairs(_G) do
+          if not name and v == f.func then name = tostring(k) end
+        end
+        stack[#stack + 1] = { where = name or "?", line = f.currentline }
+      end
+    end
+    send({ step = { stack = stack, line = line, where = stack[1] and stack[1].where or "script", locals = here, globals = globals } })
   end
 
   local chunk, err = load(code, "=script", "t")
