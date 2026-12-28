@@ -64,6 +64,83 @@ def size(v):
     return v
 
 
+def box(name, lang):
+    """Il contenitore isolato, uguale per l'esecuzione e per il debug."""
+    image, shim, interpreter = LANGS[lang]
+    return ['docker', 'run', '--rm', '-i', '--name', name, '--label', 'hubs-script=1', '--network', 'none', '--read-only',
+            '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--pids-limit', '32', '--memory', '96m',
+            '--memory-swap', '96m', '--cpus', '0.2', '--cpu-shares', '128', '--ulimit', 'nofile=64', '--user', '65534:65534', '--log-driver', 'none',
+            '-v', f'/opt/hubs-scripts/{shim}:/{shim}:ro', image, *interpreter, f'/{shim}']
+
+
+def read_json(path):
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd) as f:
+        assert stat.S_ISREG(os.fstat(f.fileno()).st_mode)
+        return json.loads(f.read(1_000_000))
+
+
+def write_trace(sid, result):
+    tmp = f'{BASE}/logs/{sid}.trace.tmp'      # cartella scrivibile solo da root
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW | os.O_TRUNC, 0o640)
+    os.fchown(fd, 0, GID)
+    with os.fdopen(fd, 'w') as f:
+        json.dump(result, f)
+    os.replace(tmp, f'{BASE}/logs/{sid}.trace')
+
+
+def debug_requests(seen):
+    """Richieste di debug non ancora eseguite. web.py ha gia' controllato chi le fa."""
+    for path in sorted(glob.glob(f'{BASE}/scripts/*.debug')):
+        sid = os.path.basename(path)[:-6]
+        try:
+            assert re.fullmatch(r'[a-f0-9]{12}', sid)
+            req = read_json(path)
+            if req['nonce'] in seen:
+                continue
+            try:
+                done = read_json(f'{BASE}/logs/{sid}.trace')['nonce']
+            except FileNotFoundError:
+                done = None
+            d = read_json(f'{BASE}/scripts/{sid}.json')
+            lang = d.get('lang', 'python')
+            if done != req['nonce'] and lang in LANGS and req['hash'] == digest(d['room'], d['code'], lang, d.get('object')):
+                yield sid, d, req
+        except Exception:
+            continue
+
+
+async def debug(sid, data, req):
+    name, trace = f'hubs-debug-{sid}', []
+
+    async def collect():
+        size = 0
+        while line := await proc.stdout.readline():
+            size += len(line)
+            if size > 500_000 or len(trace) >= 1500:
+                trace.append({'log': 'traccia troppo lunga: interrotta'})
+                return
+            m = json.loads(line)
+            if isinstance(m, dict):
+                trace.append(m)
+
+    proc = None
+    try:
+        proc = await asyncio.create_subprocess_exec(*box(name, data.get('lang', 'python')), stdin=-1, stdout=-1, stderr=-3, limit=2**16)
+        proc.stdin.write((json.dumps({'code': data['code'], 'object': data.get('object'), 'debug': req['events']}) + '\n').encode())
+        proc.stdin.close()
+        await asyncio.wait_for(collect(), 20)
+    except asyncio.TimeoutError:
+        trace.append({'log': 'tempo scaduto (20 s): ciclo infinito o attesa troppo lunga?'})
+    except Exception as e:
+        trace.append({'log': f'debug fallito: {type(e).__name__} {e}'[:800]})
+    finally:
+        await (await asyncio.create_subprocess_exec('docker', 'rm', '-f', name, stdout=-3, stderr=-3)).wait()
+        if proc:
+            await proc.wait()
+        write_trace(sid, {'nonce': req['nonce'], 'trace': trace})
+
+
 class Sandbox:
     def __init__(self, sid, data):
         self.sid, self.data, self.objects = sid, data, {}
@@ -111,14 +188,9 @@ class Sandbox:
 
     async def run(self):
         name = f'hubs-script-{self.sid}'
-        image, shim, interpreter = LANGS[self.data.get('lang', 'python')]
         await (await asyncio.create_subprocess_exec('docker', 'rm', '-f', name, stdout=-3, stderr=-3)).wait()
         self.proc = await asyncio.create_subprocess_exec(
-            'docker', 'run', '--rm', '-i', '--name', name, '--label', 'hubs-script=1', '--network', 'none', '--read-only',
-            '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--pids-limit', '32', '--memory', '96m',
-            '--memory-swap', '96m', '--cpus', '0.2', '--cpu-shares', '128', '--ulimit', 'nofile=64', '--user', '65534:65534', '--log-driver', 'none',
-            '-v', f'/opt/hubs-scripts/{shim}:/{shim}:ro', image, *interpreter, f'/{shim}',
-            stdin=-1, stdout=-1, stderr=-3, limit=2**16)
+            *box(name, self.data.get('lang', 'python')), stdin=-1, stdout=-1, stderr=-3, limit=2**16)
         connection = None
         try:
             self.proc.stdin.write((json.dumps({'code': self.data['code'], 'object': self.data.get('object')}) + '\n').encode())
@@ -168,6 +240,7 @@ class Sandbox:
 
 async def main():
     running = {}                                     # id -> (impronta, task)
+    debugging, seen = {}, set()                      # id -> task
     while True:
         wanted = approved()
         for sid in list(running):
@@ -180,6 +253,11 @@ async def main():
             # uno script terminato resta fermo finche' non viene riapprovato
             if sid not in running:
                 running[sid] = (data['approved'], asyncio.create_task(Sandbox(sid, data).run()))
-        await asyncio.sleep(3)
+        debugging = {sid: t for sid, t in debugging.items() if not t.done()}
+        for sid, data, req in debug_requests(seen):
+            if len(debugging) < 2 and sid not in debugging:
+                seen.add(req['nonce'])
+                debugging[sid] = asyncio.create_task(debug(sid, data, req))
+        await asyncio.sleep(2)
 
 asyncio.run(main())

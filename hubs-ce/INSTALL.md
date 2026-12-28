@@ -113,6 +113,11 @@ it then runs in a Docker container without network. Needs Docker and the bot run
 4. Set `HUBS_URL` in both service files, install and enable them.
 5. Use the `/script` route in `server/hubs.caddy`.
 
+The editor highlights Lua and Python. **Debug** runs a script in the same kind of container against a simulated room
+(nothing reaches the real one), then lets you step back and forth through the recorded lines, with variables, output
+and breakpoints. Admins can debug any script; authors only the exact version that is approved. Limits: 1000 steps,
+20 seconds, 2 debug runs at once. After updating, copy the files as in step 3 and restart both services.
+
 Limits: 10 scripts per user, 30 running at once. Containers reduce the risk of running other
 people's code but do not remove it: read every script before approving.
 

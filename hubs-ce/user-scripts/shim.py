@@ -1,5 +1,5 @@
 """Gira DENTRO il contenitore: esegue lo script dell'utente e parla col gestore via stdin/stdout."""
-import asyncio, itertools, json, sys, traceback
+import asyncio, itertools, json, os, sys, traceback, types
 
 out = sys.stdout
 
@@ -67,6 +67,76 @@ class Room:
 
 
 room = Room()
+MAX_STEPS = 1000
+steps = 0
+
+
+def short(v):
+    try:
+        if isinstance(v, User): return f'User({v.name})'
+        if isinstance(v, Obj): return f'Obj#{v.id} pos={v.position}'
+        if isinstance(v, Room): return 'room'
+        return repr(v)[:120]
+    except Exception:
+        return '?'
+
+
+def visible(d):
+    return {str(k)[:40]: short(v) for k, v in list(d.items())[:40]
+            if not str(k).startswith('__') and not callable(v) and not isinstance(v, types.ModuleType)}
+
+
+async def debug(code, target, events):
+    """Esegue lo script in una stanza finta, registrando ogni riga con le sue variabili."""
+    ns = {'__name__': 'script'}
+
+    def trace(frame, kind, arg):
+        global steps
+        if frame.f_code.co_filename != 'script':
+            return None
+        if kind in ('line', 'return'):
+            steps += 1
+            if steps > MAX_STEPS:
+                send({'log': f'interrotto dopo {MAX_STEPS} passi'})
+                os._exit(0)
+            here = {} if frame.f_locals is ns or frame.f_code.co_name == '<module>' else visible(frame.f_locals)
+            send({'step': {'line': frame.f_lineno, 'where': frame.f_code.co_name, 'locals': here, 'globals': visible(ns)}})
+        return trace
+
+    user = User({'id': 'u1', 'name': 'Prova', 'in_room': True, 'position': [0, 1.6, 0]})
+    room.users = {user.id: user}
+    try:
+        compiled = compile(code, 'script', 'exec')
+        sys.settrace(trace)
+        exec(compiled, ns)
+        if target:
+            room.object = await room.spawn(target['src'], target['position'], target['rotation'], target['scale'])
+        for e in [{'event': 'on_start'}] + events:
+            name, fn = e['event'], ns.get(e['event'])
+            if not callable(fn):
+                if name != 'on_start':
+                    send({'log': f'{name}: non definita'})
+                continue
+            args = []
+            if name in ('on_join', 'on_enter', 'on_leave'):
+                args = [user]
+            elif name == 'on_chat':
+                args = [user, e.get('text', '')]
+            elif name == 'on_tick':
+                args = [1.0]
+            elif name in ('on_grab', 'on_approach'):
+                obj = next(iter(room.objects.values()), None)
+                if not obj:
+                    send({'log': f'{name}: nessun oggetto nella stanza'})
+                    continue
+                obj.held_by = user if name == 'on_grab' else None
+                args = [obj, user]
+            send({'log': '> ' + name})
+            await fn(room, *args)
+    except BaseException:
+        send({'log': traceback.format_exc(limit=-3)[-800:]})
+    finally:
+        sys.settrace(None)
 CALLBACKS = ('on_start', 'on_join', 'on_enter', 'on_leave', 'on_chat', 'on_timer', 'on_tick', 'on_grab', 'on_approach')
 
 
@@ -77,6 +147,8 @@ async def main():
     ns = {'__name__': 'script'}
     try:
         first = json.loads(await reader.readline())
+        if 'debug' in first:
+            return await debug(first['code'], first.get('object'), first['debug'])
         exec(compile(first['code'], 'script', 'exec'), ns)
     except BaseException:
         return send({'log': traceback.format_exc(limit=3)[-800:]})

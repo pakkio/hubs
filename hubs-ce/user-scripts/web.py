@@ -105,6 +105,23 @@ def view(sid, d):
             'approved': d.get('approved') == mark, 'hash': mark, 'log': tail}
 
 
+EVENTS = ('join', 'enter', 'leave', 'chat', 'timer', 'tick', 'grab', 'approach')
+
+
+def events(text):
+    """Una riga per evento: "enter", "chat !ciao", "grab"..."""
+    found = []
+    for line in str(text).split('\n'):
+        name, _, rest = line.strip().partition(' ')
+        name = name.removeprefix('on_')
+        if not name:
+            continue
+        if name not in EVENTS or len(found) >= 20:
+            raise ValueError(f'evento non valido: {name[:20]} (massimo 20; validi: {", ".join(EVENTS)})')
+        found.append({'event': 'on_' + name, 'text': rest[:500]})
+    return found
+
+
 def action(me, m):
     kind, sid = m.get('action'), str(m.get('id') or '')
     scripts = load()
@@ -134,8 +151,35 @@ def action(me, m):
         return 200, 'Salvato. In attesa di approvazione.'
     if not d:
         return 404, 'Script inesistente.'
+    if kind == 'debug':
+        mark = digest(d['room'], d['code'], d.get('lang', 'python'), d.get('object'))
+        # il debug esegue il codice: l'autore solo sul testo gia' approvato, l'admin su quello che ha visto
+        if not (me['admin'] or (mine and d.get('approved') == mark)):
+            return 403, 'Puoi fare il debug solo di uno script approvato.'
+        if m.get('hash') != mark:
+            return 409, "Lo script e' cambiato: ricarica e rileggi."
+        try:
+            wanted = events(m.get('events', ''))
+        except ValueError as e:
+            return 400, str(e)
+        nonce = secrets.token_hex(8)
+        with open(f'{DIR}/{sid}.tmp', 'w') as f:
+            json.dump({'nonce': nonce, 'hash': mark, 'events': wanted}, f)
+        os.replace(f'{DIR}/{sid}.tmp', f'{DIR}/{sid}.debug')
+        return 200, {'message': 'Debug in esecuzione...', 'nonce': nonce}
+    if kind == 'trace' and (mine or me['admin']):
+        try:
+            with open(f'{LOGS}/{sid}.trace') as f:
+                result = json.load(f)
+        except OSError:
+            result = {}
+        if result.get('nonce') != m.get('nonce'):
+            return 200, {'ready': False}
+        return 200, {'ready': True, 'trace': result['trace']}
     if kind == 'delete' and (mine or me['admin']):
         os.remove(f'{DIR}/{sid}.json')
+        if os.path.exists(f'{DIR}/{sid}.debug'):
+            os.remove(f'{DIR}/{sid}.debug')
         return 200, 'Eliminato.'
     if kind == 'stop' and (mine or me['admin']):
         store(sid, {**d, 'approved': None})
@@ -150,10 +194,19 @@ def action(me, m):
 
 
 PAGE = r'''<!doctype html><html lang="it"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Script</title>
-<style>body{font:15px system-ui;background:#2b2530;color:#f4ead5;max-width:860px;margin:20px auto;padding:0 12px}textarea{width:100%;box-sizing:border-box;height:300px;font:13px monospace;border-radius:6px;padding:8px}pre{background:#1b1720;padding:8px;border-radius:6px;overflow:auto;max-height:260px}button,select{font:inherit;padding:7px 12px;margin:4px 4px 4px 0;border-radius:6px;border:0}button{background:#b48a3c;color:#1b140a;font-weight:600}section{border-top:1px solid #555;margin-top:18px;padding-top:8px}a{color:#f4ead5}</style>
+<style>body{font:15px system-ui;background:#2b2530;color:#f4ead5;max-width:860px;margin:20px auto;padding:0 12px}textarea{width:100%;box-sizing:border-box;height:300px;font:13px monospace;border-radius:6px;padding:8px}pre{background:#1b1720;padding:8px;border-radius:6px;overflow:auto;max-height:260px}button,select{font:inherit;padding:7px 12px;margin:4px 4px 4px 0;border-radius:6px;border:0}button{background:#b48a3c;color:#1b140a;font-weight:600}section{border-top:1px solid #555;margin-top:18px;padding-top:8px}a{color:#f4ead5}
+.ed{position:relative;height:300px;background:#1b1720;border-radius:6px}.ed pre,.ed textarea{position:absolute;inset:0;margin:0;padding:8px;border:0;font:13px/18px monospace;white-space:pre;tab-size:4;box-sizing:border-box;width:100%;height:100%;max-height:none;letter-spacing:0}.ed pre{overflow:hidden;pointer-events:none}.ed textarea{background:transparent;color:transparent;caret-color:#fff;overflow:auto;resize:none}
+.k{color:#e8a2d0}.s{color:#a8d58a}.c{color:#8d8596;font-style:italic}.n{color:#8fc7f0}.f{color:#f0c674}
+#dbg textarea{height:80px}#src{font:13px/18px monospace;background:#1b1720;border-radius:6px;overflow:auto;max-height:320px;padding:4px 0}#src div{white-space:pre;display:flex;min-height:18px}#src b{width:44px;flex:none;text-align:right;padding-right:10px;color:#8d8596;font-weight:400;cursor:pointer;user-select:none}#src b.bp{background:#a33;color:#fff}#src .cur{background:#5a4a24}#vars,#out{white-space:pre-wrap}</style>
 <h1>Script Python o Lua per le tue stanze</h1><p id="msg">Carico...</p><p id="target"></p>
 <div id="editor" hidden><select id="lang"><option value="python">Python</option><option value="lua">Lua</option></select> <select id="room"></select> <input id="other" placeholder="codice stanza (admin)" hidden>
-<textarea id="code" spellcheck="false"></textarea><button id="save">Salva e chiedi approvazione</button><button id="new">Nuovo</button></div>
+<div class="ed"><pre aria-hidden="true" id="paint"></pre><textarea id="code" spellcheck="false" wrap="off" autocapitalize="off" autocomplete="off"></textarea></div><button id="save">Salva e chiedi approvazione</button><button id="new">Nuovo</button></div>
+<section id="dbg" hidden><h3 id="dbgname"></h3><p>Stanza simulata: nulla arriva in quella vera. on_start parte da solo; gli altri eventi uno per riga (enter, chat !ciao, grab, approach, timer, tick, join, leave).</p>
+<textarea id="events" spellcheck="false">enter
+chat !ciao</textarea><button id="run">Esegui debug</button><button id="close">Chiudi</button>
+<p>Clic su un numero di riga per un punto di interruzione.</p><div id="src"></div>
+<button id="first">Inizio</button><button id="prev">◀ Passo</button><button id="next">Passo ▶</button><button id="bprev">◀ Interruzione</button><button id="bnext">Interruzione ▶</button> <span id="pos"></span>
+<pre id="vars"></pre><pre id="out"></pre></section>
 <div id="list"></div>
 <script nonce="NONCE">
 const $ = id => document.getElementById(id);
@@ -174,6 +227,92 @@ async function api(body) {
   if (!r.ok) throw new Error(j.message);
   return j;
 }
+const SYNTAX = {
+  lua: { words: 'and break do else elseif end false for function goto if in local nil not or repeat return then true until while',
+         comment: /--\[(=*)\[[\s\S]*?(?:\]\1\]|$)|--.*/, string: /\[(=*)\[[\s\S]*?(?:\]\2\]|$)/ },
+  python: { words: 'False None True and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield',
+            comment: /#.*/, string: /[rbf]?(?:"""[\s\S]*?(?:"""|$)|\'\'\'[\s\S]*?(?:\'\'\'|$))/ } };
+// restituisce le righe, ognuna come lista di [classe, testo]; mai innerHTML
+function tokens(code, lang) {
+  const x = SYNTAX[lang], words = new Set(x.words.split(' '));
+  const re = new RegExp('(' + x.comment.source + ')|(' + x.string.source.replace('\\2', lang === 'lua' ? '\\3' : '\\2') + '|"(?:\\\\.|[^"\\\\\\n])*"?|\'(?:\\\\.|[^\'\\\\\\n])*\'?)|(\\b\\d+(?:\\.\\d+)?\\b)|([A-Za-z_]\\w*)(?=(\\s*\\()?)', 'g');
+  const lines = [[]];
+  const add = (cls, text) => text.split('\n').forEach((part, i) => { if (i) lines.push([]); if (part) lines.at(-1).push([cls, part]); });
+  let at = 0, m;
+  while ((m = re.exec(code))) {
+    add('', code.slice(at, m.index)); at = re.lastIndex;
+    const g = m.slice(1), text = m[0];
+    const word = g.at(-2), call = g.at(-1), number = g.at(-3), comment = g[0];
+    add(comment !== undefined ? 'c' : word !== undefined ? (words.has(word) ? 'k' : call !== undefined ? 'f' : '') : number !== undefined ? 'n' : 's', text);
+  }
+  add('', code.slice(at));
+  return lines;
+}
+const spans = parts => parts.map(([cls, text]) => { const e = document.createElement('span'); if (cls) e.className = cls; e.textContent = text; return e; });
+function colour(node, code, lang) {
+  node.replaceChildren(...tokens(code, lang).flatMap((line, i) => [...(i ? ['\n'] : []), ...spans(line)]));
+  return node;
+}
+const paint = () => { colour($('paint'), $('code').value + '\n ', $('lang').value); scroll(); };
+const scroll = () => { $('paint').scrollTop = $('code').scrollTop; $('paint').scrollLeft = $('code').scrollLeft; };
+$('code').oninput = paint;
+$('code').onscroll = scroll;
+
+// debugger: la traccia e' registrata per intero, poi la si percorre avanti e indietro
+let debugged = null, steps = [], outputs = [], step = 0, breaks = new Set(), run = 0;
+function openDebugger(s) {
+  run++; debugged = s; steps = []; outputs = []; breaks = new Set();
+  $('dbg').hidden = false;
+  $('dbgname').textContent = 'Debug: ' + s.room_name + ' (' + s.lang + ')';
+  $('src').replaceChildren(...tokens(s.code, s.lang).map((line, i) => {
+    const row = el('div'), num = el('b', i + 1);
+    num.onclick = () => { breaks.has(i + 1) ? breaks.delete(i + 1) : breaks.add(i + 1); num.classList.toggle('bp'); };
+    row.append(num, ...spans(line));
+    return row;
+  }));
+  show(0);
+  $('dbg').scrollIntoView();
+}
+const listing = o => Object.entries(o || {}).map(([k, v]) => '  ' + k + ' = ' + v).join('\n') || '  -';
+function show(n) {
+  step = Math.max(0, Math.min(n, steps.length - 1));
+  const s = steps[step];
+  [...$('src').children].forEach((row, i) => row.classList.toggle('cur', !!s && i + 1 === s.line));
+  if (s) $('src').children[s.line - 1]?.scrollIntoView({ block: 'nearest' });
+  $('pos').textContent = s ? 'passo ' + (step + 1) + ' di ' + steps.length + ' — riga ' + s.line + ' in ' + s.where : '';
+  $('vars').textContent = s ? 'Locali:\n' + listing(s.locals) + '\nGlobali:\n' + listing(s.globals) : '';
+  // uscite prodotte fino al passo successivo
+  $('out').textContent = outputs.filter(o => o.at <= step || step >= steps.length - 1).map(o => o.text).join('\n');
+}
+function load(trace) {
+  steps = []; outputs = [];
+  for (const m of trace) {
+    if (m.step) steps.push(m.step);
+    else outputs.push({ at: steps.length - 1, text: m.log !== undefined ? String(m.log) : JSON.stringify(m) });
+  }
+  show(0);
+}
+const jump = dir => { for (let i = step + dir; i >= 0 && i < steps.length; i += dir) if (breaks.has(steps[i].line)) return show(i); };
+$('first').onclick = () => show(0);
+$('prev').onclick = () => show(step - 1);
+$('next').onclick = () => show(step + 1);
+$('bprev').onclick = () => jump(-1);
+$('bnext').onclick = () => jump(1);
+$('close').onclick = () => { run++; $('dbg').hidden = true; };
+$('run').onclick = async () => {
+  const mine = ++run, id = debugged.id;
+  try {
+    const j = await api({ action: 'debug', id, hash: debugged.hash, events: $('events').value });
+    $('out').textContent = j.message;
+    for (let i = 0; i < 40 && mine === run; i++) {
+      await new Promise(done => setTimeout(done, 1000));
+      const r = await api({ action: 'trace', id, nonce: j.nonce });
+      if (r.ready) { if (mine === run) load(r.trace); return; }
+    }
+    if (mine === run) $('out').textContent = 'Nessuna risposta: il servizio hubs-scripts e\' attivo?';
+  } catch (e) { $('out').textContent = e.message; }
+};
+
 function el(tag, text) { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; return e; }
 function button(label, fn) { const b = el('button', label); b.onclick = fn; return b; }
 async function act(body) {
@@ -192,20 +331,22 @@ async function refresh() {
   $('list').replaceChildren(...j.scripts.map(s => {
     const box = el('section');
     if (s.object) box.append(el('div', 'oggetto: ' + s.object.src.split('?')[0]));
-    box.append(el('h3', s.room_name + ' — ' + (s.lang === 'lua' ? 'Lua' : 'Python') + ' — ' + (s.approved ? 'approvato' : 'in attesa')), el('div', 'autore: ' + (s.author || '?') + ' (account ' + s.owner + ')'), el('pre', s.code));
+    box.append(el('h3', s.room_name + ' — ' + (s.lang === 'lua' ? 'Lua' : 'Python') + ' — ' + (s.approved ? 'approvato' : 'in attesa')), el('div', 'autore: ' + (s.author || '?') + ' (account ' + s.owner + ')'), colour(el('pre'), s.code, s.lang));
     if (s.log) box.append(el('pre', s.log));
-    if (s.owner === me.account) box.append(button('Modifica', () => { current = s.id; $('lang').value = s.lang; $('code').value = s.code; $('room').value = s.room; scrollTo(0, 0); }));
+    if (s.owner === me.account) box.append(button('Modifica', () => { current = s.id; $('lang').value = s.lang; $('code').value = s.code; $('room').value = s.room; paint(); scrollTo(0, 0); }));
     if (me.admin && !s.approved) box.append(button('Approva ed esegui', () => act({ action: 'approve', id: s.id, hash: s.hash })));
+    if (me.admin || s.approved) box.append(button('Debug', () => openDebugger(s)));
     if (s.approved) box.append(button('Ferma', () => act({ action: 'stop', id: s.id })));
     box.append(button('Elimina', () => confirm('Eliminare lo script?') && act({ action: 'delete', id: s.id })));
     return box;
   }));
 }
 $('save').onclick = () => act({ action: 'save', id: current, room: $('other').value.trim() || $('room').value, code: $('code').value, lang: $('lang').value, object: current ? null : target, author });
-$('new').onclick = () => { current = null; target = null; $('target').textContent = ''; $('code').value = example(); };
+$('new').onclick = () => { current = null; target = null; $('target').textContent = ''; $('code').value = example(); paint(); };
 // cambiando linguaggio si sostituisce solo un esempio non modificato
-$('lang').onchange = () => { if ([EXAMPLE, LUA, OBJ_PY, OBJ_LUA, ''].includes($('code').value)) $('code').value = example(); };
+$('lang').onchange = () => { if ([EXAMPLE, LUA, OBJ_PY, OBJ_LUA, ''].includes($('code').value)) $('code').value = example(); paint(); };
 $('code').value = example();
+paint();
 function signin() { const a = el('a', 'Accedi'); a.href = '/accesso'; $('msg').replaceChildren(a, ' per scrivere script, poi torna qui.'); }
 if (!creds.token) signin(); else refresh().catch(signin);
 </script></html>'''
@@ -256,7 +397,7 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:
             print('errore:', type(e).__name__, e, flush=True)
             code, text = 400, 'Richiesta non valida.'
-        self.reply(code, {'message': text})
+        self.reply(code, text if isinstance(text, dict) else {'message': text})
 
     def log_message(self, *a):
         pass

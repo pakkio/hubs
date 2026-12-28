@@ -55,7 +55,88 @@ local function run(fn, ...)
   return ok
 end
 
+local MAX_STEPS, steps = 1000, 0
+
+local function short(v)
+  if type(v) == "string" then return string.format("%q", v:sub(1, 100)) end
+  if v == room then return "room" end
+  if type(v) == "table" then
+    if getmetatable(v) == Obj then return "Obj#" .. tostring(v.id) end
+    local parts = {}
+    for k, x in pairs(v) do
+      if #parts == 8 then parts[#parts + 1] = "..." break end
+      parts[#parts + 1] = tostring(k) .. "=" .. (type(x) == "table" and "{...}" or tostring(x))
+    end
+    return ("{" .. table.concat(parts, ", ") .. "}"):sub(1, 120)
+  end
+  return tostring(v):sub(1, 120)
+end
+
+-- esegue lo script in una stanza finta, registrando ogni riga con le sue variabili
+local function debugger(code, target, events)
+  local known, count = {}, 0
+  for k in pairs(_G) do known[k] = true end
+  local function hook(_, line)
+    local info = debug.getinfo(2, "Sn")
+    if info.source ~= "=script" then return end
+    steps = steps + 1
+    if steps > MAX_STEPS then
+      send({ log = "interrotto dopo " .. MAX_STEPS .. " passi" })
+      os.exit(0)
+    end
+    local here, globals = {}, {}
+    for i = 1, 20 do
+      local name, value = debug.getlocal(2, i)
+      if not name then break end
+      if name:sub(1, 1) ~= "(" then here[name] = short(value) end
+    end
+    count = 0
+    for k, v in pairs(_G) do
+      if not known[k] and type(v) ~= "function" and count < 20 then globals[tostring(k):sub(1, 40)], count = short(v), count + 1 end
+    end
+    send({ step = { line = line, where = info.name or "script", locals = here, globals = globals } })
+  end
+
+  local chunk, err = load(code, "=script", "t")
+  if not chunk then return send({ log = err:sub(1, 800) }) end
+  local who = { id = "u1", name = "Prova", in_room = true, position = { 0, 1.6, 0 } }
+  room.users = { u1 = who }
+  debug.sethook(hook, "l")
+  if not run(chunk) then return end
+  if target and target ~= null then
+    room.object = room:spawn(target.src, { position = target.position, rotation = target.rotation, scale = target.scale })
+  end
+  local all = { { event = "on_start" } }
+  for _, e in ipairs(events) do all[#all + 1] = e end
+  for _, e in ipairs(all) do
+    local name, fn = e.event, _G[e.event]
+    if type(fn) ~= "function" then
+      if name ~= "on_start" then send({ log = name .. ": non definita" }) end
+    else
+      local args = {}
+      if name == "on_join" or name == "on_enter" or name == "on_leave" then args = { who }
+      elseif name == "on_chat" then args = { who, e.text or "" }
+      elseif name == "on_tick" then args = { 1.0 }
+      elseif name == "on_grab" or name == "on_approach" then
+        local _, obj = next(room.objects)
+        if obj then
+          obj.held_by = name == "on_grab" and who or nil
+          args = { obj, who }
+        else
+          args = nil
+          send({ log = name .. ": nessun oggetto nella stanza" })
+        end
+      end
+      if args then
+        send({ log = "> " .. name })
+        run(fn, room, table.unpack(args))
+      end
+    end
+  end
+end
+
 local first = json.decode(input:read("l"))
+if first.debug then return debugger(first.code, first.object, first.debug) end
 local chunk, err = load(first.code, "=script", "t")
 if not chunk then return send({ log = err:sub(1, 800) }) end
 if not run(chunk) then return end
