@@ -103,6 +103,7 @@ import { usePermissions } from "./room/hooks/usePermissions";
 import { ChatContextProvider } from "./room/contexts/ChatContext";
 import ChatToolbarButton from "./room/components/ChatToolbarButton/ChatToolbarButton";
 import { ReactComponent as ScriptIcon } from "./icons/Pen.svg";
+import { ReactComponent as MyScenesIcon } from "./icons/Scene.svg";
 import SeePlansCTA from "./room/components/SeePlansCTA/SeePlansCTA";
 
 const avatarEditorDebug = qsTruthy("avatarEditorDebug");
@@ -1658,6 +1659,13 @@ class UIRoot extends Component {
                         icon={<ScriptIcon />}
                         label={<FormattedMessage id="toolbar.room-script-button" defaultMessage="Room script" />}
                         onClick={() => window.open(`/script#room=${this.props.hubChannel.hubId}`, "_blank", "noopener")}
+                      />
+                    )}
+                    {!isLockedDownDemo && !!this.props.store.state.credentials?.token && (
+                      <ToolbarButton
+                        icon={<MyScenesIcon />}
+                        label={<FormattedMessage id="toolbar.my-scenes-button" defaultMessage="My scenes" />}
+                        onClick={() => window.open("/mie-scene", "_blank", "noopener")}
                       />
                     )}
                     {entered && isThisMobileVR && (
