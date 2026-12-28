@@ -91,6 +91,13 @@ local function debugger(code, target, events)
       if not name then break end
       if name:sub(1, 1) ~= "(" then here[name] = short(value) end
     end
+    -- le "local" del file usate dalla funzione (upvalue)
+    local func = debug.getinfo(2, "f").func
+    for i = 1, 30 do
+      local name, value = debug.getupvalue(func, i)
+      if not name then break end
+      if name ~= "_ENV" and here[name] == nil then here[name] = short(value) end
+    end
     count = 0
     for k, v in pairs(_G) do
       if not known[k] and type(v) ~= "function" and count < 20 then globals[tostring(k):sub(1, 40)], count = short(v), count + 1 end

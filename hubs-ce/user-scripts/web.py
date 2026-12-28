@@ -264,6 +264,9 @@ $('code').onscroll = scroll;
 let debugged = null, steps = [], outputs = [], step = 0, breaks = new Set(), run = 0;
 function openDebugger(s) {
   run++; debugged = s; steps = []; outputs = []; breaks = new Set();
+  // eventi proposti: quelli che lo script definisce
+  const found = ['enter', 'chat', 'grab', 'approach', 'timer', 'leave'].filter(e => s.code.includes('on_' + e));
+  $('events').value = found.map(e => e === 'chat' ? 'chat !ciao' : e === 'grab' ? 'grab\ngrab' : e).join('\n');
   $('dbg').hidden = false;
   $('dbgname').textContent = 'Debug: ' + s.room_name + ' (' + s.lang + ')';
   $('src').replaceChildren(...tokens(s.code, s.lang).map((line, i) => {
