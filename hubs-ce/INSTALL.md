@@ -121,6 +121,7 @@ and breakpoints. Admins can debug any script; authors only the exact version tha
 `/stanze` lists rooms with filters by word and creator, sorted by date or name (admins see all rooms, others their own
 and the public ones). Copy `user-scripts/hubs-rooms.service` and `hubs-rooms.timer` to `/etc/systemd/system/` and run
 `systemctl enable --now hubs-rooms.timer`. The room toolbar has a **Room script** button next to Chat.
+Accounts without a display name appear as numbers: name them in `/etc/hubs-room-names.json` (`{"account_id": "name"}`).
 
 Limits: 10 scripts per user, 30 running at once. Containers reduce the risk of running other
 people's code but do not remove it: read every script before approving.

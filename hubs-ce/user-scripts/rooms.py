@@ -3,6 +3,7 @@
 import grp, json, os, subprocess
 
 OUT = '/var/lib/hubs-scripts/rooms.json'
+NAMES = '/etc/hubs-room-names.json'            # facoltativo: {"account_id": "nome"}
 KUBECTL = ['k3s', 'kubectl', '-n', 'hcce']
 SQL = """set default_transaction_read_only=on;
 select coalesce(json_agg(json_build_object('sid', h.hub_sid, 'slug', h.slug, 'name', coalesce(h.name, h.hub_sid),
@@ -16,6 +17,11 @@ pod = next(p for p in pods if 'pgsql' in p)
 out = subprocess.run(KUBECTL + ['exec', pod, '--', 'psql', '-U', 'postgres', '-d', 'retdb', '-qAt', '-v', 'ON_ERROR_STOP=1', '-c', SQL],
                      capture_output=True, text=True, check=True, timeout=30).stdout
 rooms = json.loads(out)
+if os.path.exists(NAMES):
+    with open(NAMES) as f:
+        names = json.load(f)
+    for r in rooms:
+        r['creator'] = names.get(r['owner']) or r['creator']
 fd = os.open(OUT + '.tmp', os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o640)
 os.fchown(fd, 0, grp.getgrnam('hubsscript').gr_gid)
 with os.fdopen(fd, 'w') as f:
