@@ -407,6 +407,8 @@ function show() {
   $('list').replaceChildren(...found.map(r => {
     const li = el('li');
     li.append(link(r.name, '/' + r.sid + '/' + r.slug));
+    const direct = '/' + r.sid + '/' + r.slug + '?vr_entry_type=';
+    li.append(link('▶ entra subito', direct + '2d_now'), link('visore VR', direct + 'vr_now'));
     if (admin || r.mine) li.append(link('script', '/script#room=' + r.sid));
     li.append(el('small', r.creator + ' · ' + new Date(r.created + 'Z').toLocaleDateString('it-IT') + (r.description ? ' · ' + r.description : '')));
     return li;
@@ -445,7 +447,8 @@ for old, new in (('<title>Stanze</title>', '<title>Mie scene</title>'),
                  ("' stanze su '", "' scene su '"), ('per vedere le stanze', 'per vedere le scene'),
                  ("fetch('/stanze/api'", "fetch('/mie-scene/api'"), ('rooms = j.rooms;', 'rooms = j.scenes;'),
                  ("'/' + r.sid + '/' + r.slug", "'/scenes/' + r.sid + '/' + r.slug"),
-                 ("    if (admin || r.mine) li.append(link('script', '/script#room=' + r.sid));\n", '')):
+                 ("    if (admin || r.mine) li.append(link('script', '/script#room=' + r.sid));\n", ''),
+                 ("    li.append(link('▶ entra subito', direct + '2d_now'), link('visore VR', direct + 'vr_now'));\n", '')):
     assert old in SCENES_PAGE, old
     SCENES_PAGE = SCENES_PAGE.replace(old, new)
 
