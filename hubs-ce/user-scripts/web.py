@@ -197,7 +197,7 @@ PAGE = r'''<!doctype html><html lang="it"><meta charset="utf-8"><meta name="view
 <style>body{font:15px system-ui;background:#2b2530;color:#f4ead5;max-width:860px;margin:20px auto;padding:0 12px}textarea{width:100%;box-sizing:border-box;height:300px;font:13px monospace;border-radius:6px;padding:8px}pre{background:#1b1720;padding:8px;border-radius:6px;overflow:auto;max-height:260px}button,select{font:inherit;padding:7px 12px;margin:4px 4px 4px 0;border-radius:6px;border:0}button{background:#b48a3c;color:#1b140a;font-weight:600}section{border-top:1px solid #555;margin-top:18px;padding-top:8px}a{color:#f4ead5}
 .ed{position:relative;height:300px;background:#1b1720;border-radius:6px}.ed pre,.ed textarea{position:absolute;inset:0;margin:0;padding:8px;border:0;font:13px/18px monospace;white-space:pre;tab-size:4;box-sizing:border-box;width:100%;height:100%;max-height:none;letter-spacing:0}.ed pre{overflow:hidden;pointer-events:none}.ed textarea{background:transparent;color:transparent;caret-color:#fff;overflow:auto;resize:none}
 .k{color:#e8a2d0}.s{color:#a8d58a}.c{color:#8d8596;font-style:italic}.n{color:#8fc7f0}.f{color:#f0c674}
-#dbg textarea{height:80px}#src{font:13px/18px monospace;background:#1b1720;border-radius:6px;overflow:auto;max-height:320px;padding:4px 0}#src div{white-space:pre;display:flex;min-height:18px}#src b{width:44px;flex:none;text-align:right;padding-right:10px;color:#8d8596;font-weight:400;cursor:pointer;user-select:none}#src b.bp{background:#a33;color:#fff}#src .cur{background:#5a4a24}#vars,#out{white-space:pre-wrap}</style>
+#dbg textarea{height:80px}#src{font:13px/18px monospace;background:#1b1720;border-radius:6px;overflow:auto;max-height:320px;padding:4px 0}#src div{white-space:pre;display:flex;min-height:18px}#src b{width:44px;flex:none;text-align:right;padding-right:10px;color:#8d8596;font-weight:400;cursor:pointer;user-select:none}#src b.bp{background:#a33;color:#fff}#src .cur{background:#5a4a24}#vars,#out{white-space:pre-wrap}.v{color:#7fe0d0;font-style:italic}</style>
 <h1>Script Python o Lua per le tue stanze</h1><p id="msg">Carico...</p><p id="target"></p>
 <div id="editor" hidden><select id="lang"><option value="python">Python</option><option value="lua">Lua</option></select> <select id="room"></select> <input id="other" placeholder="codice stanza (admin)" hidden>
 <div class="ed"><pre aria-hidden="true" id="paint"></pre><textarea id="code" spellcheck="false" wrap="off" autocapitalize="off" autocomplete="off"></textarea></div><button id="save">Salva e chiedi approvazione</button><button id="new">Nuovo</button></div>
@@ -207,12 +207,13 @@ chat !ciao</textarea><button id="run">Esegui debug</button><button id="close">Ch
 <p>Clic su un numero di riga per un punto di interruzione.</p><div id="src"></div>
 <button id="first">Inizio</button><button id="prev">◀ Passo</button><button id="next">Passo ▶</button><button id="bprev">◀ Interruzione</button><button id="bnext">Interruzione ▶</button> <span id="pos"></span>
 <pre id="vars"></pre><pre id="out"></pre></section>
+<p id="filter" hidden></p>
 <div id="list"></div>
 <script nonce="NONCE">
 const $ = id => document.getElementById(id);
 const creds = (JSON.parse(localStorage.getItem('___hubs_store') || '{}').credentials) || {};
 const author = (creds.email || '').split('@')[0];
-let current = null, me = null;
+let current = null, me = null, only = null;
 const EXAMPLE = 'NAME = "Guida"\n\nasync def on_enter(room, user):\n    await room.say(f"Benvenuto, {user.name}!")\n\nasync def on_chat(room, user, text):\n    if text == "!ciao":\n        await room.say("Ciao!")\n';
 const LUA = 'NAME = "Guida"\n\nfunction on_enter(room, user)\n  room:say("Benvenuto, " .. user.name .. "!")\nend\n\nfunction on_chat(room, user, text)\n  if text == "!ciao" then room:say("Ciao!") end\nend\n';
 const OBJ_PY = 'async def on_grab(room, obj, user):\n    await room.say(f"{user.name} ha toccato l\'oggetto")\n    await obj.release()\n';
@@ -220,6 +221,7 @@ const OBJ_LUA = 'function on_grab(room, obj, user)\n  room:say(user.name .. " ha
 // il pulsante Script nel menu dell'oggetto passa qui i suoi dati
 let target = null;
 try { if (location.hash.startsWith('#obj=')) target = JSON.parse(decodeURIComponent(location.hash.slice(5))); } catch (e) {}
+only = target && target.room;
 const example = () => $('lang').value === 'lua' ? (target ? OBJ_LUA : LUA) : (target ? OBJ_PY : EXAMPLE);
 async function api(body) {
   const r = await fetch('/script/api', { method: body ? 'POST' : 'GET', headers: { Authorization: 'Bearer ' + creds.token, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
@@ -278,7 +280,14 @@ function show(n) {
   step = Math.max(0, Math.min(n, steps.length - 1));
   const s = steps[step];
   [...$('src').children].forEach((row, i) => row.classList.toggle('cur', !!s && i + 1 === s.line));
-  if (s) $('src').children[s.line - 1]?.scrollIntoView({ block: 'nearest' });
+  $('src').querySelector('.v')?.remove();
+  const row = s && $('src').children[s.line - 1];
+  if (row) {
+    const words = new Set(debugged.code.split('\n')[s.line - 1].match(/[A-Za-z_]\w*/g));
+    const seen = Object.entries({ ...s.globals, ...s.locals }).filter(([k]) => words.has(k) && k !== 'room');
+    if (seen.length) { const e = el('span', '   ⟵ ' + seen.map(([k, v]) => k + ' = ' + v).join(', ')); e.className = 'v'; row.append(e); }
+    row.scrollIntoView({ block: 'nearest' });
+  }
   $('pos').textContent = s ? 'passo ' + (step + 1) + ' di ' + steps.length + ' — riga ' + s.line + ' in ' + s.where : '';
   $('vars').textContent = s ? 'Pila delle chiamate:\n' + (s.stack || []).map((f, i) => '  #' + i + ' ' + f.where + ' (riga ' + f.line + ')').join('\n') + '\nLocali:\n' + listing(s.locals) + '\nGlobali:\n' + listing(s.globals) : '';
   // uscite prodotte fino al passo successivo
@@ -328,7 +337,11 @@ async function refresh() {
     $('target').textContent = 'Script per l\'oggetto: ' + target.src.split('?')[0] + ' — nella stanza compare una sua copia: dopo l\'approvazione elimina l\'originale.';
     if (target.room in me.rooms) $('room').value = target.room; else if (me.admin) $('other').value = target.room;
   }
-  $('list').replaceChildren(...j.scripts.map(s => {
+  const shown = j.scripts.filter(s => !only || s.room === only);
+  $('filter').hidden = !(target || only);
+  $('filter').replaceChildren(el('span', only ? 'Script di questa stanza: ' + shown.length + ' ' : 'Tutti gli script '),
+    button(only ? 'Mostra tutti' : 'Solo questa stanza', () => { only = only ? null : target.room; refresh(); }));
+  $('list').replaceChildren(...shown.map(s => {
     const box = el('section');
     if (s.object) box.append(el('div', 'oggetto: ' + s.object.src.split('?')[0]));
     box.append(el('h3', s.room_name + ' — ' + (s.lang === 'lua' ? 'Lua' : 'Python') + ' — ' + (s.approved ? 'approvato' : 'in attesa')), el('div', 'autore: ' + (s.author || '?') + ' (account ' + s.owner + ')'), colour(el('pre'), s.code, s.lang));
