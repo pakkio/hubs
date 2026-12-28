@@ -610,6 +610,7 @@
   "tokens.no-tokens-created": "Nessun token creato.",
   "tokens.revoke-token": "Revoca",
   "tokens.scopes": "Scopes",
+  "home-page.enter-room-button": "Entra in una stanza",
   "toolbar.my-scenes-button": "Mie scene",
   "toolbar.room-script-button": "Script stanza",
   "toolbar.enter-vr-button": "Entra in VR",

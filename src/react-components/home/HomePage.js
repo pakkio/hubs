@@ -17,6 +17,7 @@ import { Column } from "../layout/Column";
 import { Container } from "../layout/Container";
 import { SocialBar } from "../home/SocialBar";
 import { SignInButton } from "./SignInButton";
+import { Button } from "../input/Button";
 import { AppLogo } from "../misc/AppLogo";
 import { isHmc } from "../../utils/isHmc";
 import maskEmail from "../../utils/mask-email";
@@ -78,6 +79,9 @@ export function HomePage() {
           </div>
           <div className={styles.appInfo}>
             <div className={styles.appDescription}>{configs.translation("app-description")}</div>
+            <Button as="a" href="/stanze" preset="landing">
+              <FormattedMessage id="home-page.enter-room-button" defaultMessage="Enter a room" />
+            </Button>
             {canCreateRooms && <CreateRoomButton />}
             <PWAButton />
           </div>
