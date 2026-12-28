@@ -7,6 +7,7 @@ HUBS = os.environ['HUBS_URL']
 DIR = '/var/lib/hubs-scripts/scripts'
 LOGS = '/var/lib/hubs-scripts/logs'
 ROOMS = '/var/lib/hubs-scripts/rooms.json'
+SCENES = '/var/lib/hubs-scripts/scenes.json'
 COPIES = '/var/www/hubs-oggetti'
 TYPES = {'model/gltf-binary': 'glb', 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp',
          'video/mp4': 'mp4', 'video/webm': 'webm', 'audio/mpeg': 'mp3', 'application/pdf': 'pdf'}
@@ -382,7 +383,7 @@ def rooms_for(me):
 
 ROOMS_PAGE = r'''<!doctype html><html lang="it"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Stanze</title>
 <style>body{font:15px system-ui;background:#2b2530;color:#f4ead5;max-width:860px;margin:20px auto;padding:0 12px}input,select{font:inherit;padding:7px;margin:4px 8px 4px 0;border-radius:6px;border:0}li{list-style:none;border-top:1px solid #555;padding:10px 0}ul{padding:0}a{color:#f0c674;margin-right:12px}small{display:block;color:#b9aec2}</style>
-<h1>Stanze</h1><p id="msg">Carico...</p>
+<h1>Stanze</h1><p><a href="/mie-scene"><button type="button">Mie scene</button></a></p><p id="msg">Carico...</p>
 <div id="tools" hidden><input id="word" type="search" placeholder="filtra per parola"><select id="creator"></select>
 <select id="sort"><option value="new">Data: più recenti</option><option value="old">Data: più vecchie</option><option value="az">Nome: A-Z</option><option value="za">Nome: Z-A</option></select>
 <label><input id="mine" type="checkbox"> solo le mie</label></div>
@@ -424,6 +425,28 @@ if (!creds.token) signin(); else start().catch(e => { $('msg').textContent = e.m
 </script></html>'''
 
 
+def scenes_for(me):
+    # l'admin vede tutte le scene; gli altri solo le proprie
+    with open(SCENES) as f:
+        scenes = json.load(f)
+    return [{'sid': r['sid'], 'slug': r['slug'], 'name': r['name'], 'description': r['description'], 'created': r['created'],
+             'creator': r['creator'] or f"account {r['owner']}", 'mine': r['owner'] == me['account']}
+            for r in scenes if me['admin'] or r['owner'] == me['account']]
+
+
+# la pagina delle scene e' quella delle stanze, con "solo le mie" gia' spuntato
+SCENES_PAGE = ROOMS_PAGE
+for old, new in (('<title>Stanze</title>', '<title>Mie scene</title>'),
+                 ('<h1>Stanze</h1><p><a href="/mie-scene"><button type="button">Mie scene</button></a></p>', '<p><a href="/stanze">Stanze</a><a href="/spoke">Spoke</a></p><h1>Scene</h1>'),
+                 ('type="checkbox">', 'type="checkbox" checked>'),
+                 ("' stanze su '", "' scene su '"), ('per vedere le stanze', 'per vedere le scene'),
+                 ("fetch('/stanze/api'", "fetch('/mie-scene/api'"), ('rooms = j.rooms;', 'rooms = j.scenes;'),
+                 ("'/' + r.sid + '/' + r.slug", "'/scenes/' + r.sid + '/' + r.slug"),
+                 ("    if (admin || r.mine) li.append(link('script', '/script#room=' + r.sid));\n", '')):
+    assert old in SCENES_PAGE, old
+    SCENES_PAGE = SCENES_PAGE.replace(old, new)
+
+
 class Handler(BaseHTTPRequestHandler):
     timeout = 30
 
@@ -444,6 +467,14 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(401, {'message': 'Accedi di nuovo da /accesso.'})
 
     def do_GET(self):
+        if self.path == '/mie-scene/api':
+            me = self.who()
+            if not me:
+                return
+            try:
+                return self.reply(200, {'scenes': scenes_for(me), 'admin': me['admin']})
+            except OSError:
+                return self.reply(503, {'message': 'Elenco non ancora disponibile: riprova tra un minuto.'})
         if self.path == '/stanze/api':
             me = self.who()
             if not me:
@@ -452,9 +483,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, {'rooms': rooms_for(me), 'admin': me['admin']})
             except OSError:
                 return self.reply(503, {'message': 'Elenco non ancora disponibile: riprova tra un minuto.'})
-        if self.path.rstrip('/') in ('/script', '/stanze'):
+        if self.path.rstrip('/') in ('/script', '/stanze', '/mie-scene'):
             nonce = secrets.token_urlsafe(16)
-            page = PAGE if self.path.rstrip('/') == '/script' else ROOMS_PAGE
+            page = {'/script': PAGE, '/stanze': ROOMS_PAGE, '/mie-scene': SCENES_PAGE}[self.path.rstrip('/')]
             return self.reply(200, page.replace('NONCE', nonce), 'text/html',
                               f"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'")
         if self.path != '/script/api':

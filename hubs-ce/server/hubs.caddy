@@ -10,7 +10,7 @@ hubs.example.org, assets.hubs.example.org, stream.hubs.example.org, cors.hubs.ex
 	redir @signin /accesso
 	@script {
 		host hubs.example.org
-		path /script /script/ /script/api /stanze /stanze/ /stanze/api
+		path /script /script/ /script/api /stanze /stanze/ /stanze/api /mie-scene /mie-scene/ /mie-scene/api
 	}
 	handle @script {
 		reverse_proxy 127.0.0.1:9412
