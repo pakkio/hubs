@@ -150,7 +150,7 @@ def action(me, m):
             return 400, f'Oggetto non accettato: {e}'
         store(sid, {'owner': me['account'], 'author': str(m.get('author', ''))[:60], 'room': room, 'lang': lang, 'object': obj,
                     'room_name': me['rooms'].get(room, room), 'code': code, 'approved': None})
-        return 200, 'Salvato. In attesa di approvazione.'
+        return 200, {'message': 'Salvato. In attesa di approvazione.', 'id': sid}
     if not d:
         return 404, 'Script inesistente.'
     if kind == 'debug':
@@ -202,7 +202,7 @@ PAGE = r'''<!doctype html><html lang="it"><meta charset="utf-8"><meta name="view
 #dbg textarea{height:80px}#src{font:13px/18px monospace;background:#1b1720;border-radius:6px;overflow:auto;max-height:320px;padding:4px 0}#src div{white-space:pre;display:flex;min-height:18px}#src b{width:44px;flex:none;text-align:right;padding-right:10px;color:#8d8596;font-weight:400;cursor:pointer;user-select:none}#src b.bp{background:#a33;color:#fff}#src .cur{background:#5a4a24}#vars,#out{white-space:pre-wrap}.v{color:#7fe0d0;font-style:italic}</style>
 <p><a href="/stanze">Elenco delle stanze</a></p><h1>Script Python o Lua per le tue stanze</h1><p id="msg">Carico...</p><p id="target"></p>
 <div id="editor" hidden><select id="lang"><option value="python">Python</option><option value="lua">Lua</option></select> <select id="room"></select> <input id="other" placeholder="codice stanza (admin)" hidden>
-<div class="ed"><pre aria-hidden="true" id="paint"></pre><textarea id="code" spellcheck="false" wrap="off" autocapitalize="off" autocomplete="off"></textarea></div><button id="save">Salva e chiedi approvazione</button><button id="new">Nuovo</button></div>
+<div class="ed"><pre aria-hidden="true" id="paint"></pre><textarea id="code" spellcheck="false" wrap="off" autocapitalize="off" autocomplete="off"></textarea></div><button id="save">Salva e chiedi approvazione</button><button id="ok" hidden>Approva ed esegui</button><button id="new">Nuovo</button></div>
 <section id="dbg" hidden><h3 id="dbgname"></h3><p>Stanza simulata: nulla arriva in quella vera. on_start parte da solo; gli altri eventi uno per riga (enter, chat !ciao, grab, approach, timer, tick, join, leave).</p>
 <textarea id="events" spellcheck="false">enter
 chat !ciao</textarea><button id="run">Esegui debug</button><button id="close">Chiudi</button>
@@ -260,7 +260,7 @@ function colour(node, code, lang) {
 }
 const paint = () => { colour($('paint'), $('code').value + '\n ', $('lang').value); scroll(); };
 const scroll = () => { $('paint').scrollTop = $('code').scrollTop; $('paint').scrollLeft = $('code').scrollLeft; };
-$('code').oninput = paint;
+$('code').oninput = () => { $('ok').hidden = true; paint(); };
 $('code').onscroll = scroll;
 
 // debugger: la traccia e' registrata per intero, poi la si percorre avanti e indietro
@@ -331,7 +331,7 @@ $('run').onclick = async () => {
 function el(tag, text) { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; return e; }
 function button(label, fn) { const b = el('button', label); b.onclick = fn; return b; }
 async function act(body) {
-  try { const j = await api(body); await refresh(); $('msg').textContent = j.message; } catch (e) { $('msg').textContent = e.message; }
+  try { const j = await api(body); if (body.action === 'save') current = j.id; await refresh(); $('msg').textContent = j.message; } catch (e) { $('msg').textContent = e.message; }
 }
 async function refresh() {
   const j = await api(); me = j.me;
@@ -344,6 +344,9 @@ async function refresh() {
     $('target').textContent = 'Script per l\'oggetto: ' + target.src.split('?')[0] + ' — nella stanza compare una sua copia: dopo l\'approvazione elimina l\'originale.';
     if (target.room in me.rooms) $('room').value = target.room; else if (me.admin) $('other').value = target.room;
   }
+  const open = j.scripts.find(s => s.id === current);
+  $('ok').hidden = !(me.admin && open && !open.approved && open.code === $('code').value);
+  $('ok').onclick = () => act({ action: 'approve', id: open.id, hash: open.hash });
   const shown = j.scripts.filter(s => !only || s.room === only);
   $('filter').hidden = !here;
   $('filter').replaceChildren(el('span', only ? 'Script di questa stanza: ' + shown.length + ' ' : 'Tutti gli script '),
@@ -353,7 +356,7 @@ async function refresh() {
     if (s.object) box.append(el('div', 'oggetto: ' + s.object.src.split('?')[0]));
     box.append(el('h3', s.room_name + ' — ' + (s.lang === 'lua' ? 'Lua' : 'Python') + ' — ' + (s.approved ? 'approvato' : 'in attesa')), el('div', 'autore: ' + (s.author || '?') + ' (account ' + s.owner + ')'), colour(el('pre'), s.code, s.lang));
     if (s.log) box.append(el('pre', s.log));
-    if (s.owner === me.account) box.append(button('Modifica', () => { current = s.id; $('lang').value = s.lang; $('code').value = s.code; $('room').value = s.room; paint(); scrollTo(0, 0); }));
+    if (s.owner === me.account) box.append(button('Modifica', () => { current = s.id; $('lang').value = s.lang; $('code').value = s.code; $('room').value = s.room; paint(); refresh(); scrollTo(0, 0); }));
     if (me.admin && !s.approved) box.append(button('Approva ed esegui', () => act({ action: 'approve', id: s.id, hash: s.hash })));
     if (me.admin || s.approved) box.append(button('Debug', () => openDebugger(s)));
     if (s.approved) box.append(button('Ferma', () => act({ action: 'stop', id: s.id })));
@@ -362,7 +365,7 @@ async function refresh() {
   }));
 }
 $('save').onclick = () => act({ action: 'save', id: current, room: $('other').value.trim() || $('room').value, code: $('code').value, lang: $('lang').value, object: current ? null : target, author });
-$('new').onclick = () => { current = null; target = null; $('target').textContent = ''; $('code').value = example(); paint(); };
+$('new').onclick = () => { $('ok').hidden = true; current = null; target = null; $('target').textContent = ''; $('code').value = example(); paint(); };
 // cambiando linguaggio si sostituisce solo un esempio non modificato
 $('lang').onchange = () => { if ([EXAMPLE, LUA, OBJ_PY, OBJ_LUA, ''].includes($('code').value)) $('code').value = example(); paint(); };
 $('code').value = example();
