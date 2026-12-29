@@ -73,6 +73,16 @@ const angleOnXZPlaneBetweenMatrixRotations = (function () {
  * @namespace avatar
  * @component ik-controller
  */
+const boneMatrix = new Matrix4();
+// transform of a bone relative to the avatar root, from the current local transforms
+function avatarMatrix(node, avatar, target) {
+  target.identity();
+  for (let p = node; p && p !== avatar; p = p.parent) {
+    target.premultiply(boneMatrix.compose(p.position, p.quaternion, p.scale));
+  }
+  return target;
+}
+
 AFRAME.registerComponent("ik-controller", {
   schema: {
     leftEye: { type: "string", default: "LeftEye" },
@@ -123,6 +133,7 @@ AFRAME.registerComponent("ik-controller", {
 
     this.el.sceneEl.systems["frame-scheduler"].schedule(this._runScheduledWork, "ik");
     this.forceIkUpdate = true;
+    this.walk = null;
   },
 
   remove() {
@@ -176,6 +187,7 @@ AFRAME.registerComponent("ik-controller", {
 
     const root = this.ikRoot.el.object3D;
     root.updateMatrices();
+    this.updateWalk(time, dt);
     const { camera, leftController, rightController } = this.ikRoot;
 
     camera.object3D.updateMatrix();
@@ -284,18 +296,91 @@ AFRAME.registerComponent("ik-controller", {
     }
   },
 
+  // Procedural walk cycle for full body avatars (bones named as in Mixamo / Rocketbox).
+  initWalk() {
+    const avatar = this.el.object3D;
+    const limbs = [];
+    // [bone, side, swing, bend]: angles around the avatar's left-right axis, negative is forward
+    for (const [name, side, swing, bend] of [
+      ["LeftUpLeg", 1, -0.55, 0],
+      ["LeftLeg", 1, 0, 0.9],
+      ["RightUpLeg", -1, -0.55, 0],
+      ["RightLeg", -1, 0, 0.9],
+      ["LeftArm", 1, 0.4, 0],
+      ["LeftForeArm", 1, 0.15, -0.25],
+      ["RightArm", -1, 0.4, 0],
+      ["RightForeArm", -1, 0.15, -0.25]
+    ]) {
+      const bone = avatar.getObjectByName(name);
+      if (!bone) continue;
+      const parents = new Quaternion();
+      for (let p = bone.parent; p && p !== avatar; p = p.parent) parents.premultiply(p.quaternion);
+      const axis = new Vector3(1, 0, 0).applyQuaternion(parents.invert()).normalize();
+      limbs.push({ bone, side, swing, bend, axis, rest: bone.quaternion.clone() });
+    }
+    // Without VR controllers the hands stay at the end of the forearms, as modelled.
+    const hands = {};
+    for (const [side, isLeft] of [["Left", true], ["Right", false]]) {
+      const hand = avatar.getObjectByName(side + "Hand");
+      const forearm = avatar.getObjectByName(side + "ForeArm");
+      if (!hand || !forearm) continue;
+      const offset = avatarMatrix(forearm, avatar, new Matrix4()).invert();
+      offset.multiply(avatarMatrix(hand.parent, avatar, new Matrix4()));
+      offset.multiply(new Matrix4().compose(hand.position, hand.quaternion, new Vector3(1, 1, 1)));
+      hands[isLeft] = { forearm, parent: hand.parent, offset };
+    }
+
+    return { hands, scale: new Vector3(), matrix: new Matrix4(), forearm: new Matrix4(), limbs, last: null, position: new Vector3(), phase: 0, amount: 0, turn: new Quaternion() };
+  },
+
+  updateWalk(time, dt) {
+    if (!this.walk) this.walk = this.initWalk();
+    const walk = this.walk;
+    if (!walk.limbs.length || !dt) return;
+
+    walk.position.setFromMatrixPosition(this.ikRoot.el.object3D.matrixWorld);
+    if (!walk.last) walk.last = walk.position.clone();
+    let distance = Math.hypot(walk.position.x - walk.last.x, walk.position.z - walk.last.z);
+    walk.last.copy(walk.position);
+    let speed = (distance * 1000) / dt;
+    if (speed > 10) speed = distance = 0; // teleport
+
+    walk.phase += distance * 4.2;
+    walk.amount += (Math.min(speed / 1.5, 1) - walk.amount) * Math.min(dt / 150, 1);
+
+    for (const { bone, side, swing, bend, axis, rest } of walk.limbs) {
+      const step = Math.sin(walk.phase) * side;
+      const lift = Math.max(0, Math.cos(walk.phase) * side);
+      const breathing = swing > 0 ? Math.sin(time / 700) * 0.02 : 0;
+      const angle = walk.amount * (swing * step + bend * (swing ? 1 : lift)) + breathing;
+      bone.quaternion.copy(walk.turn.setFromAxisAngle(axis, angle)).multiply(rest);
+      bone.matrixNeedsUpdate = true;
+    }
+  },
+
   updateHand(handRotation, handObject3D, controllerObject3D, isLeft, isInView) {
     const handMatrix = handObject3D.matrix;
 
     // TODO: This coupling with personal-space-invader is not ideal.
     // There should be some intermediate thing managing multiple opinions about object visibility
     const spaceInvader = handObject3D.el.components["personal-space-invader"];
+    const resting = !controllerObject3D.visible && this.walk?.hands[isLeft];
+    const visible = controllerObject3D.visible || !!resting;
 
     if (spaceInvader) {
       // If this hand has an invader, defer to it to manage visibility overall but tell it to hide based upon controller state
-      spaceInvader.setAlwaysHidden(!controllerObject3D.visible);
+      spaceInvader.setAlwaysHidden(!visible);
     } else {
-      handObject3D.visible = controllerObject3D.visible;
+      handObject3D.visible = visible;
+    }
+
+    if (resting) {
+      const walk = this.walk;
+      avatarMatrix(resting.parent, this.el.object3D, walk.matrix).invert();
+      walk.matrix.multiply(avatarMatrix(resting.forearm, this.el.object3D, walk.forearm)).multiply(resting.offset);
+      walk.matrix.decompose(handObject3D.position, handObject3D.quaternion, walk.scale);
+      handObject3D.matrixNeedsUpdate = true;
+      return;
     }
 
     // Optimization: skip IK update if not in view and not forced by frame scheduler

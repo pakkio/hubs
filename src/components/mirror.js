@@ -15,6 +15,14 @@ import { Layers } from "../camera-layers";
  * <a-circle mirror="color: #7f7f7f" scale="5 5 5" position="0 3 0"></a-circle>
  * ```
  */
+// keep the reflection as sharp as the canvas, also after a window resize
+function followScreenSize(reflector, renderer, size) {
+  if (renderer.xr.isPresenting) return;
+  renderer.getDrawingBufferSize(size);
+  const target = reflector.getRenderTarget();
+  if (target.width !== size.x || target.height !== size.y) target.setSize(size.x, size.y);
+}
+
 AFRAME.registerComponent("mirror", {
   schema: {
     color: { type: "color", default: "#7f7f7f" }
@@ -31,12 +39,17 @@ AFRAME.registerComponent("mirror", {
 
     // HACK the first time we render this, add the appropriate camera layers to the virtual camera
     const originalOnBeforeRender = reflector.onBeforeRender;
+    const size = new THREE.Vector2();
     reflector.onBeforeRender = function (renderer, scene, camera) {
+      followScreenSize(reflector, renderer, size);
       const originalRender = renderer.render;
       renderer.render = function (scene, camera) {
         camera.layers.enable(Layers.CAMERA_LAYER_THIRD_PERSON_ONLY);
         camera.layers.enable(Layers.CAMERA_LAYER_VIDEO_TEXTURE_TARGET);
-        reflector.onBeforeRender = originalOnBeforeRender;
+        reflector.onBeforeRender = function (renderer, scene, camera) {
+          followScreenSize(reflector, renderer, size);
+          originalOnBeforeRender(renderer, scene, camera);
+        };
         originalRender.call(renderer, scene, camera);
       };
       originalOnBeforeRender(renderer, scene, camera);

@@ -58,12 +58,12 @@ const getScreenHeight = () => {
 // can cause bad performance impact. So use CSS pixels screen width
 // (screen.width) by default for now.
 const getDefaultMaxResolutionWidth = () => {
-  return getScreenWidth();
+  return getScreenWidth() * window.devicePixelRatio;
 };
 
 // See the comment above
 const getDefaultMaxResolutionHeight = () => {
-  return getScreenHeight();
+  return getScreenHeight() * window.devicePixelRatio;
 };
 
 // Return the screen resolution width in physical pixels based on the current screen orientation

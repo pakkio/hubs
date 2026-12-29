@@ -9,12 +9,16 @@ KUBECTL = ['k3s', 'kubectl', '-n', 'hcce']
 SQL = """set default_transaction_read_only=on;
 select coalesce(json_agg(json_build_object('sid', h.hub_sid, 'slug', h.slug, 'name', coalesce(h.name, h.hub_sid),
   'description', coalesce(h.description, ''), 'created', h.inserted_at, 'owner', h.created_by_account_id::text,
-  'creator', i.name, 'public', h.allow_promotion)), '[]')
+  'creator', i.name, 'public', h.allow_promotion,
+  'image', (select 'https://hubs.example.org/files/' || o.owned_file_uuid || '.jpg' from ret0.scenes x join ret0.owned_files o on o.owned_file_id = x.screenshot_owned_file_id where x.scene_id = h.scene_id))), '[]')
 from ret0.hubs h left join ret0.identities i on i.account_id = h.created_by_account_id
 where h.entry_mode <> 'deny';"""
 SCENE_SQL = """set default_transaction_read_only=on;
 select coalesce(json_agg(json_build_object('sid', s.scene_sid, 'slug', s.slug, 'name', s.name,
-  'description', coalesce(s.description, ''), 'created', s.inserted_at, 'owner', s.account_id::text, 'creator', i.name)), '[]')
+  'description', coalesce(s.description, ''), 'created', s.inserted_at, 'owner', s.account_id::text, 'creator', i.name,
+  'image', (select 'https://hubs.example.org/files/' || o.owned_file_uuid || '.jpg' from ret0.scenes x join ret0.owned_files o on o.owned_file_id = x.screenshot_owned_file_id where x.scene_id = s.scene_id),
+  'project', (select p.project_sid from ret0.projects p where p.scene_id = s.scene_id order by p.project_id desc limit 1),
+  'rooms', (select coalesce(json_agg(json_build_object('sid', h.hub_sid, 'name', h.name) order by h.hub_id), '[]') from ret0.hubs h where h.scene_id = s.scene_id and h.entry_mode <> 'deny'))), '[]')
 from ret0.scenes s left join ret0.identities i on i.account_id = s.account_id
 where s.state <> 'removed';"""
 

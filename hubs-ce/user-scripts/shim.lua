@@ -73,6 +73,24 @@ local function short(v)
   return tostring(v):sub(1, 120)
 end
 
+-- variabili del frame al livello dato (contato dentro questa funzione)
+local function locals(level)
+  local here = {}
+  for i = 1, 20 do
+    local name, value = debug.getlocal(level, i)
+    if not name then break end
+    if name:sub(1, 1) ~= "(" then here[name] = short(value) end
+  end
+  -- le "local" del file usate dalla funzione (upvalue)
+  local func = debug.getinfo(level, "f").func
+  for i = 1, 30 do
+    local name, value = debug.getupvalue(func, i)
+    if not name then break end
+    if name ~= "_ENV" and here[name] == nil then here[name] = short(value) end
+  end
+  return here
+end
+
 -- esegue lo script in una stanza finta, registrando ogni riga con le sue variabili
 local function debugger(code, target, events)
   local known, count = {}, 0
@@ -85,19 +103,7 @@ local function debugger(code, target, events)
       send({ log = "interrotto dopo " .. MAX_STEPS .. " passi" })
       os.exit(0)
     end
-    local here, globals = {}, {}
-    for i = 1, 20 do
-      local name, value = debug.getlocal(2, i)
-      if not name then break end
-      if name:sub(1, 1) ~= "(" then here[name] = short(value) end
-    end
-    -- le "local" del file usate dalla funzione (upvalue)
-    local func = debug.getinfo(2, "f").func
-    for i = 1, 30 do
-      local name, value = debug.getupvalue(func, i)
-      if not name then break end
-      if name ~= "_ENV" and here[name] == nil then here[name] = short(value) end
-    end
+    local here, globals = locals(3), {}
     count = 0
     for k, v in pairs(_G) do
       if not known[k] and type(v) ~= "function" and count < 20 then globals[tostring(k):sub(1, 40)], count = short(v), count + 1 end
@@ -112,7 +118,7 @@ local function debugger(code, target, events)
         for k, v in pairs(_G) do
           if not name and v == f.func then name = tostring(k) end
         end
-        stack[#stack + 1] = { where = name or "?", line = f.currentline }
+        stack[#stack + 1] = { where = name or "?", line = f.currentline, locals = #stack > 0 and locals(level + 1) or nil }
       end
     end
     send({ step = { stack = stack, line = line, where = stack[1] and stack[1].where or "script", locals = here, globals = globals } })

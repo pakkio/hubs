@@ -199,16 +199,35 @@ PAGE = r'''<!doctype html><html lang="it"><meta charset="utf-8"><meta name="view
 <style>body{font:15px system-ui;background:#2b2530;color:#f4ead5;max-width:860px;margin:20px auto;padding:0 12px}textarea{width:100%;box-sizing:border-box;height:300px;font:13px monospace;border-radius:6px;padding:8px}pre{background:#1b1720;padding:8px;border-radius:6px;overflow:auto;max-height:260px}button,select{font:inherit;padding:7px 12px;margin:4px 4px 4px 0;border-radius:6px;border:0}button{background:#b48a3c;color:#1b140a;font-weight:600}section{border-top:1px solid #555;margin-top:18px;padding-top:8px}a{color:#f4ead5}
 .ed{position:relative;height:300px;background:#1b1720;border-radius:6px}.ed pre,.ed textarea{position:absolute;inset:0;margin:0;padding:8px;border:0;font:13px/18px monospace;white-space:pre;tab-size:4;box-sizing:border-box;width:100%;height:100%;max-height:none;letter-spacing:0}.ed pre{overflow:hidden;pointer-events:none}.ed textarea{background:transparent;color:transparent;caret-color:#fff;overflow:auto;resize:none}
 .k{color:#e8a2d0}.s{color:#a8d58a}.c{color:#8d8596;font-style:italic}.n{color:#8fc7f0}.f{color:#f0c674}
-#dbg textarea{height:80px}#src{font:13px/18px monospace;background:#1b1720;border-radius:6px;overflow:auto;max-height:320px;padding:4px 0}#src div{white-space:pre;display:flex;min-height:18px}#src b{width:44px;flex:none;text-align:right;padding-right:10px;color:#8d8596;font-weight:400;cursor:pointer;user-select:none}#src b.bp{background:#a33;color:#fff}#src .cur{background:#5a4a24}#vars,#out{white-space:pre-wrap}.v{color:#7fe0d0;font-style:italic}</style>
+#dbg{background:#2b2d30;color:#dfe1e5;border:1px solid #43454a;border-radius:8px;padding:8px}#dbg h3{margin:0 0 6px;font-size:14px}
+#bar{display:flex;flex-wrap:wrap;gap:2px;align-items:center;background:#1e1f22;border-radius:6px;padding:3px;position:sticky;top:0;z-index:2}#bar button{background:transparent;color:#dfe1e5;font-weight:400;font-size:13px;margin:0;padding:5px 8px;cursor:pointer}#bar button:hover{background:#393b40}#bar button:disabled{opacity:.35;cursor:default}#bar kbd{font:11px system-ui;color:#868a91;margin-left:5px}#bar i{font-style:normal;margin-right:4px}#bar .go i{color:#6aab73}#bar .halt i{color:#db5c5c}#bar u{width:1px;height:20px;background:#43454a;margin:0 4px}
+#pos{display:block;font-size:13px;color:#868a91;margin:4px 2px}
+#src{font:13px/20px monospace;background:#1e1f22;color:#bcbec4;border-radius:6px;overflow:auto;max-height:340px;padding:4px 0}#src div{white-space:pre;display:flex;min-height:20px}#src b{width:52px;flex:none;display:flex;justify-content:flex-end;align-items:center;gap:6px;padding-right:8px;margin-right:8px;border-right:1px solid #393b40;color:#6f737a;font-weight:400;cursor:pointer;user-select:none}#src b:hover::before{content:'';width:11px;height:11px;border-radius:50%;background:#db5c5c66}#src b.bp::before{content:'';width:11px;height:11px;border-radius:50%;background:#db5c5c}#src div.brk{background:#40252b}#src div.cur{background:#2e436e}#src div.frm{background:#33415c80}
+#panes{display:grid;grid-template-columns:1fr 2fr;gap:6px;margin-top:6px}@media(max-width:600px){#panes{grid-template-columns:1fr}}.pane{background:#1e1f22;border-radius:6px;padding:6px 8px;overflow:auto;max-height:240px;font:13px/19px monospace}.pane h4{margin:0 0 4px;font:600 12px system-ui;color:#868a91}
+#frames div{cursor:pointer;padding:0 4px;border-radius:4px;white-space:nowrap}#frames div.sel{background:#2e436e}#vars summary{cursor:pointer;color:#868a91}#vars div{padding-left:16px;white-space:pre-wrap;overflow-wrap:anywhere}#vars em{font-style:normal;color:#c77dbb}#vars .ch{background:#373b57}
+#out{white-space:pre-wrap;margin:6px 0 0;background:#1e1f22;min-height:40px}#dbg textarea{height:80px;background:#1e1f22;color:#dfe1e5;border:1px solid #43454a}#dbg summary{cursor:pointer;margin-top:6px}.v{color:#7fe0d0;font-style:italic}
+</style>
 <p><a href="/stanze">Elenco delle stanze</a></p><h1>Script Python o Lua per le tue stanze</h1><p id="msg">Carico...</p><p id="target"></p>
 <div id="editor" hidden><select id="lang"><option value="python">Python</option><option value="lua">Lua</option></select> <select id="room"></select> <input id="other" placeholder="codice stanza (admin)" hidden>
 <div class="ed"><pre aria-hidden="true" id="paint"></pre><textarea id="code" spellcheck="false" wrap="off" autocapitalize="off" autocomplete="off"></textarea></div><button id="save">Salva e chiedi approvazione</button><button id="ok" hidden>Approva ed esegui</button><button id="new">Nuovo</button></div>
-<section id="dbg" hidden><h3 id="dbgname"></h3><p>Stanza simulata: nulla arriva in quella vera. on_start parte da solo; gli altri eventi uno per riga (enter, chat !ciao, grab, approach, timer, tick, join, leave).</p>
+<section id="dbg" hidden><h3 id="dbgname"></h3>
+<div id="bar" role="toolbar">
+<button id="rerun" class="go" title="Riesegui il debug (Shift+F9)"><i>⟳</i>Riesegui<kbd>⇧F9</kbd></button>
+<button id="resume" class="go" title="Riprendi fino alla prossima interruzione (F9)"><i>▶</i>Riprendi<kbd>F9</kbd></button>
+<button id="stop" class="halt" title="Termina il debug (Ctrl+F2)"><i>■</i>Stop<kbd>Ctrl F2</kbd></button><u></u>
+<button id="over" title="Passo sopra: riga successiva senza entrare nelle funzioni (F8)"><i>↷</i>Passo sopra<kbd>F8</kbd></button>
+<button id="into" title="Entra nella funzione (F7)"><i>↓</i>Entra<kbd>F7</kbd></button>
+<button id="out1" title="Esci dalla funzione (Shift+F8)"><i>↑</i>Esci<kbd>⇧F8</kbd></button>
+<button id="back" title="Torna al passo precedente (Alt+Shift+F8)"><i>↶</i>Indietro<kbd>Alt⇧F8</kbd></button><u></u>
+<button id="nobp" title="Togli tutte le interruzioni"><i>⊘</i>Togli interruzioni</button>
+<button id="close" title="Chiudi il debugger"><i>✕</i>Chiudi</button></div>
+<span id="pos"></span><div id="src"></div>
+<div id="panes"><div class="pane"><h4>Frames</h4><div id="frames"></div></div><div class="pane"><h4>Variabili</h4><div id="vars"></div></div></div>
+<pre id="out" class="pane"></pre>
+<details><summary>Eventi simulati</summary><p>Stanza simulata: nulla arriva in quella vera. on_start parte da solo; gli altri eventi uno per riga (enter, chat !ciao, grab, approach, timer, tick, join, leave). Poi premi Riesegui.</p>
 <textarea id="events" spellcheck="false">enter
-chat !ciao</textarea><button id="run">Esegui debug</button><button id="close">Chiudi</button>
-<p>Clic su un numero di riga per un punto di interruzione.</p><div id="src"></div>
-<button id="first">Inizio</button><button id="prev">◀ Passo</button><button id="next">Passo ▶</button><button id="bprev">◀ Interruzione</button><button id="bnext">Interruzione ▶</button> <span id="pos"></span>
-<pre id="vars"></pre><pre id="out"></pre></section>
+chat !ciao</textarea></details>
+<p><small>Clic a sinistra di una riga per un'interruzione (Ctrl+F8 sulla riga corrente).</small></p></section>
 <p id="filter" hidden></p>
 <div id="list"></div>
 <script nonce="NONCE">
@@ -263,10 +282,11 @@ const scroll = () => { $('paint').scrollTop = $('code').scrollTop; $('paint').sc
 $('code').oninput = () => { $('ok').hidden = true; paint(); };
 $('code').onscroll = scroll;
 
-// debugger: la traccia e' registrata per intero, poi la si percorre avanti e indietro
-let debugged = null, steps = [], outputs = [], step = 0, breaks = new Set(), run = 0;
+// debugger: la traccia e' registrata per intero, poi la si percorre con i comandi di IntelliJ
+let debugged = null, steps = [], outputs = [], step = 0, frame = 0, run = 0, breaks = new Set();
+const saved = {};  // interruzioni di ogni script
 function openDebugger(s) {
-  run++; debugged = s; steps = []; outputs = []; breaks = new Set();
+  debugged = s; breaks = saved[s.id] || (saved[s.id] = new Set());
   // eventi proposti: quelli che lo script definisce
   const found = ['enter', 'chat', 'grab', 'approach', 'timer', 'leave'].filter(e => s.code.includes('on_' + e));
   $('events').value = found.map(e => e === 'chat' ? 'chat !ciao' : e === 'grab' ? 'grab\ngrab' : e).join('\n');
@@ -274,30 +294,71 @@ function openDebugger(s) {
   $('dbgname').textContent = 'Debug: ' + s.room_name + ' (' + s.lang + ')';
   $('src').replaceChildren(...tokens(s.code, s.lang).map((line, i) => {
     const row = el('div'), num = el('b', i + 1);
-    num.onclick = () => { breaks.has(i + 1) ? breaks.delete(i + 1) : breaks.add(i + 1); num.classList.toggle('bp'); };
+    num.onclick = () => toggle(i + 1);
     row.append(num, ...spans(line));
     return row;
   }));
-  show(0);
+  marks();
   $('dbg').scrollIntoView();
+  start();
 }
-const listing = o => Object.entries(o || {}).map(([k, v]) => '  ' + k + ' = ' + v).join('\n') || '  -';
-function show(n) {
-  step = Math.max(0, Math.min(n, steps.length - 1));
-  const s = steps[step];
-  [...$('src').children].forEach((row, i) => row.classList.toggle('cur', !!s && i + 1 === s.line));
+function marks() {
+  [...$('src').children].forEach((row, i) => { row.children[0].classList.toggle('bp', breaks.has(i + 1)); row.classList.toggle('brk', breaks.has(i + 1)); });
+}
+function toggle(line) { breaks.has(line) ? breaks.delete(line) : breaks.add(line); marks(); }
+const depth = s => s.stack.length || 1;
+// Python segnala due volte la stessa riga al ritorno: non e' una nuova interruzione
+const hit = i => breaks.has(steps[i].line) && !(debugged.lang === 'python' && i && steps[i - 1].line === steps[i].line && depth(steps[i - 1]) === depth(steps[i]));
+function until(test) {
+  for (let i = step + 1; i < steps.length; i++) if (hit(i) || test(steps[i])) return show(i);
+  show(steps.length);
+}
+const live = () => step < steps.length;
+function group(title, values, before) {
+  const d = el('details'), entries = Object.entries(values || {});
+  d.open = true;
+  d.append(el('summary', title));
+  for (const [k, v] of entries) {
+    const row = el('div');
+    row.append(el('em', k), el('span', ' = ' + v));
+    if (before && before[k] !== v) row.className = 'ch';
+    d.append(row);
+  }
+  if (!entries.length) d.append(el('div', '-'));
+  return d;
+}
+function show(n, f = 0) {
+  step = Math.max(0, Math.min(n, steps.length));
+  frame = f;
+  const s = steps[step], prev = steps[step - 1], done = steps.length && !s;
+  const top = s && (s.stack[0] || { where: s.where, line: s.line });
+  const sel = s && (s.stack[frame] || top);
+  [...$('src').children].forEach((row, i) => {
+    row.classList.toggle('cur', !!s && i + 1 === s.line);
+    row.classList.toggle('frm', !!s && frame > 0 && i + 1 === sel.line);
+  });
   $('src').querySelector('.v')?.remove();
-  const row = s && $('src').children[s.line - 1];
+  const locals = s ? (frame ? sel.locals : s.locals) : null;
+  const row = s && $('src').children[sel.line - 1];
   if (row) {
-    const words = new Set(debugged.code.split('\n')[s.line - 1].match(/[A-Za-z_]\w*/g));
-    const seen = Object.entries({ ...s.globals, ...s.locals }).filter(([k]) => words.has(k) && k !== 'room');
+    const words = new Set(debugged.code.split('\n')[sel.line - 1].match(/[A-Za-z_]\w*/g));
+    const seen = Object.entries({ ...s.globals, ...locals }).filter(([k]) => words.has(k) && k !== 'room');
     if (seen.length) { const e = el('span', '   ⟵ ' + seen.map(([k, v]) => k + ' = ' + v).join(', ')); e.className = 'v'; row.append(e); }
     row.scrollIntoView({ block: 'nearest' });
   }
-  $('pos').textContent = s ? 'passo ' + (step + 1) + ' di ' + steps.length + ' — riga ' + s.line + ' in ' + s.where : '';
-  $('vars').textContent = s ? 'Pila delle chiamate:\n' + (s.stack || []).map((f, i) => '  #' + i + ' ' + f.where + ' (riga ' + f.line + ')').join('\n') + '\nLocali:\n' + listing(s.locals) + '\nGlobali:\n' + listing(s.globals) : '';
-  // uscite prodotte fino al passo successivo
-  $('out').textContent = outputs.filter(o => o.at <= step || step >= steps.length - 1).map(o => o.text).join('\n');
+  $('frames').replaceChildren(...(s ? (s.stack.length ? s.stack : [top]) : []).map((fr, i) => {
+    const e = el('div', fr.where + ':' + fr.line);
+    if (i === frame) e.className = 'sel';
+    e.onclick = () => show(step, i);
+    return e;
+  }));
+  const same = prev && depth(prev) === depth(s || prev) && prev.where === (s && s.where);
+  $('vars').replaceChildren(...(s ? [group('Locals', locals, !frame && same ? prev.locals : null), group('Globals', s.globals, prev && prev.globals)] : []));
+  $('pos').textContent = s ? 'In pausa alla riga ' + s.line + ' di ' + s.where + ' — passo ' + (step + 1) + ' di ' + steps.length : done ? 'Esecuzione terminata.' : '';
+  // uscite prodotte dalle righe gia' eseguite
+  $('out').textContent = outputs.filter(o => done || !steps.length || o.at < step).map(o => o.text).join('\n');
+  for (const id of ['resume', 'stop', 'over', 'into', 'out1']) $(id).disabled = !live();
+  $('back').disabled = step === 0;
 }
 function load(trace) {
   steps = []; outputs = [];
@@ -305,33 +366,58 @@ function load(trace) {
     if (m.step) steps.push(m.step);
     else outputs.push({ at: steps.length - 1, text: m.log !== undefined ? String(m.log) : JSON.stringify(m) });
   }
-  show(0);
+  // come in IntelliJ ci si ferma alla prima interruzione; senza interruzioni, alla prima riga
+  step = 0;
+  const first = steps.findIndex((_, i) => hit(i));
+  show(first < 0 ? 0 : first);
 }
-const jump = dir => { for (let i = step + dir; i >= 0 && i < steps.length; i += dir) if (breaks.has(steps[i].line)) return show(i); };
-$('first').onclick = () => show(0);
-$('prev').onclick = () => show(step - 1);
-$('next').onclick = () => show(step + 1);
-$('bprev').onclick = () => jump(-1);
-$('bnext').onclick = () => jump(1);
-$('close').onclick = () => { run++; $('dbg').hidden = true; };
-$('run').onclick = async () => {
+async function start() {
   const mine = ++run, id = debugged.id;
+  steps = []; outputs = [];
+  show(0);
+  $('pos').textContent = 'Debug in esecuzione...';
   try {
     const j = await api({ action: 'debug', id, hash: debugged.hash, events: $('events').value });
-    $('out').textContent = j.message;
     for (let i = 0; i < 40 && mine === run; i++) {
       await new Promise(done => setTimeout(done, 1000));
       const r = await api({ action: 'trace', id, nonce: j.nonce });
       if (r.ready) { if (mine === run) load(r.trace); return; }
     }
-    if (mine === run) $('out').textContent = 'Nessuna risposta: il servizio hubs-scripts e\' attivo?';
-  } catch (e) { $('out').textContent = e.message; }
+    if (mine === run) $('pos').textContent = 'Nessuna risposta: il servizio hubs-scripts e\' attivo?';
+  } catch (e) { if (mine === run) $('pos').textContent = e.message; }
+}
+const COMMANDS = {
+  rerun: () => start(),
+  resume: () => live() && until(() => false),
+  stop: () => { run++; show(steps.length); },
+  over: () => { if (live()) { const d = depth(steps[step]); until(s => depth(s) <= d); } },
+  into: () => live() && show(step + 1),
+  out1: () => { if (live()) { const d = depth(steps[step]); until(s => depth(s) < d); } },
+  back: () => show(step - 1),
+  nobp: () => { breaks.clear(); marks(); },
+  close: () => { run++; $('dbg').hidden = true; },
+};
+for (const [id, fn] of Object.entries(COMMANDS)) $(id).onclick = fn;
+document.onkeydown = e => {
+  if ($('dbg').hidden) return;
+  const key = (e.ctrlKey ? 'C-' : '') + (e.altKey ? 'A-' : '') + (e.shiftKey ? 'S-' : '') + e.key;
+  const id = { F7: 'into', F8: 'over', 'S-F8': 'out1', 'A-S-F8': 'back', F9: 'resume', 'S-F9': 'rerun', 'C-F2': 'stop' }[key];
+  if (id) { e.preventDefault(); COMMANDS[id](); }
+  else if (key === 'C-F8' && steps[step]) { e.preventDefault(); toggle(steps[step].line); }
 };
 
 function el(tag, text) { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; return e; }
 function button(label, fn) { const b = el('button', label); b.onclick = fn; return b; }
 async function act(body) {
   try { const j = await api(body); if (body.action === 'save') current = j.id; await refresh(); $('msg').textContent = j.message; } catch (e) { $('msg').textContent = e.message; }
+}
+async function approveAll(list) {
+  let done = 0, error = '';
+  for (const s of list) {
+    try { await api({ action: 'approve', id: s.id, hash: s.hash }); done++; } catch (e) { error = e.message; }
+  }
+  await refresh();
+  $('msg').textContent = 'Approvati ' + done + ' script su ' + list.length + (error ? ' — ' + error : ': partono tra pochi secondi.');
 }
 async function refresh() {
   const j = await api(); me = j.me;
@@ -349,8 +435,15 @@ async function refresh() {
   $('ok').onclick = () => act({ action: 'approve', id: open.id, hash: open.hash });
   const shown = j.scripts.filter(s => !only || s.room === only);
   $('filter').hidden = !here;
-  $('filter').replaceChildren(el('span', only ? 'Script di questa stanza: ' + shown.length + ' ' : 'Tutti gli script '),
-    button(only ? 'Mostra tutti' : 'Solo questa stanza', () => { only = only ? null : here; refresh(); }));
+  $('filter').replaceChildren(el('span', only ? 'Script di questa stanza: ' + shown.length + ' ' : 'Tutti gli script '));
+  if (here) $('filter').append(button(only ? 'Mostra tutti' : 'Solo questa stanza', () => { only = only ? null : here; refresh(); }));
+  // in attesa per primi, con un solo tasto per approvarli tutti (quelli mostrati, con il testo mostrato)
+  shown.sort((a, b) => a.approved - b.approved);
+  const waiting = shown.filter(s => !s.approved);
+  if (me.admin && waiting.length) {
+    $('filter').hidden = false;
+    $('filter').append(button('Approva tutti (' + waiting.length + ')', () => confirm('Approvare ed eseguire ' + waiting.length + ' script?') && approveAll(waiting)));
+  }
   $('list').replaceChildren(...shown.map(s => {
     const box = el('section');
     if (s.object) box.append(el('div', 'oggetto: ' + s.object.src.split('?')[0]));
@@ -380,12 +473,12 @@ def rooms_for(me):
     with open(ROOMS) as f:
         rooms = json.load(f)
     return [{'sid': r['sid'], 'slug': r['slug'], 'name': r['name'], 'description': r['description'], 'created': r['created'],
-             'creator': r['creator'] or f"account {r['owner']}", 'mine': r['owner'] == me['account']}
+             'creator': r['creator'] or f"account {r['owner']}", 'mine': r['owner'] == me['account'], 'image': r.get('image')}
             for r in rooms if me['admin'] or r['owner'] == me['account'] or r['public']]
 
 
 ROOMS_PAGE = r'''<!doctype html><html lang="it"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Stanze</title>
-<style>body{font:15px system-ui;background:#2b2530;color:#f4ead5;max-width:860px;margin:20px auto;padding:0 12px}input,select{font:inherit;padding:7px;margin:4px 8px 4px 0;border-radius:6px;border:0}li{list-style:none;border-top:1px solid #555;padding:10px 0}ul{padding:0}a{color:#f0c674;margin-right:12px}small{display:block;color:#b9aec2}</style>
+<style>body{font:15px system-ui;background:#2b2530;color:#f4ead5;max-width:860px;margin:20px auto;padding:0 12px}input,select{font:inherit;padding:7px;margin:4px 8px 4px 0;border-radius:6px;border:0}li{list-style:none;border-top:1px solid #555;padding:10px 0}ul{padding:0}a{color:#f0c674;margin-right:12px}small{display:block;color:#b9aec2}li{display:flow-root}li img{float:left;width:176px;height:99px;object-fit:cover;border-radius:8px;margin:0 14px 0 0;background:#443c4a}</style>
 <h1>Stanze</h1><p><a href="/mie-scene"><button type="button">Mie scene</button></a></p><p id="msg">Carico...</p>
 <div id="tools" hidden><input id="word" type="search" placeholder="filtra per parola"><select id="creator"></select>
 <select id="sort"><option value="new">Data: più recenti</option><option value="old">Data: più vecchie</option><option value="az">Nome: A-Z</option><option value="za">Nome: Z-A</option></select>
@@ -406,6 +499,7 @@ function show() {
   $('msg').textContent = found.length + ' stanze su ' + rooms.length;
   $('list').replaceChildren(...found.map(r => {
     const li = el('li');
+    if (r.image) { const i = el('img'); i.src = r.image; i.alt = ''; i.loading = 'lazy'; li.append(i); }
     li.append(link(r.name, '/' + r.sid + '/' + r.slug));
     const direct = '/' + r.sid + '/' + r.slug + '?vr_entry_type=';
     li.append(link('▶ entra subito', direct + '2d_now'), link('visore VR', direct + 'vr_now'));
@@ -435,7 +529,8 @@ def scenes_for(me):
     with open(SCENES) as f:
         scenes = json.load(f)
     return [{'sid': r['sid'], 'slug': r['slug'], 'name': r['name'], 'description': r['description'], 'created': r['created'],
-             'creator': r['creator'] or f"account {r['owner']}", 'mine': r['owner'] == me['account']}
+             'creator': r['creator'] or f"account {r['owner']}", 'mine': r['owner'] == me['account'], 'image': r.get('image'),
+             'project': r.get('project') if r['owner'] == me['account'] else None, 'rooms': r.get('rooms', []) if r['owner'] == me['account'] else []}
             for r in scenes if me['admin'] or r['owner'] == me['account']]
 
 
@@ -451,6 +546,10 @@ for old, new in (('<title>Stanze</title>', '<title>Mie scene</title>'),
                  ("    li.append(link('▶ entra subito', direct + '2d_now'), link('visore VR', direct + 'vr_now'));\n", '')):
     assert old in SCENES_PAGE, old
     SCENES_PAGE = SCENES_PAGE.replace(old, new)
+old = "    li.append(el('small', r.creator"
+assert old in SCENES_PAGE
+SCENES_PAGE = SCENES_PAGE.replace(old, "    if (r.project) li.append(link('✎ modifica in Spoke', '/spoke/projects/' + r.project));\n"
+                                  "    for (const h of r.rooms) li.append(link('script: ' + h.name, '/script#room=' + h.sid));\n" + old)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -493,7 +592,7 @@ class Handler(BaseHTTPRequestHandler):
             nonce = secrets.token_urlsafe(16)
             page = {'/script': PAGE, '/stanze': ROOMS_PAGE, '/mie-scene': SCENES_PAGE}[self.path.rstrip('/')]
             return self.reply(200, page.replace('NONCE', nonce), 'text/html',
-                              f"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'")
+                              f"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self'; frame-ancestors 'none'")
         if self.path != '/script/api':
             return self.reply(404, {'message': 'non trovato'})
         me = self.who()

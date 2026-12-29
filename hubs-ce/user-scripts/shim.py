@@ -102,7 +102,10 @@ async def debug(code, target, events):
             here = {} if frame.f_locals is ns or frame.f_code.co_name == '<module>' else visible(frame.f_locals)
             stack, f = [], frame
             while f and f.f_code.co_filename == 'script' and len(stack) < 15:
-                stack.append({'where': f.f_code.co_name, 'line': f.f_lineno})
+                entry = {'where': f.f_code.co_name, 'line': f.f_lineno}
+                if stack and f.f_code.co_name != '<module>':
+                    entry['locals'] = visible(f.f_locals)
+                stack.append(entry)
                 f = f.f_back
             send({'step': {'stack': stack, 'line': frame.f_lineno, 'where': frame.f_code.co_name, 'locals': here, 'globals': visible(ns)}})
         return trace
