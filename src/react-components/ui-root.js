@@ -839,6 +839,7 @@ class UIRoot extends Component {
       <>
         <RoomEntryModal
           roomName={this.props.hub.name}
+          roomImage={this.props.hub.scene?.screenshot_url}
           showJoinRoom={!this.state.waitingOnAudio && !this.props.entryDisallowed}
           onJoinRoom={() => {
             if (isLockedDownDemo) {

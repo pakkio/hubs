@@ -17,6 +17,7 @@ import { FormattedMessage } from "react-intl";
 export function RoomEntryModal({
   className,
   roomName,
+  roomImage,
   showJoinRoom,
   onJoinRoom,
   showEnterOnDevice,
@@ -31,7 +32,13 @@ export function RoomEntryModal({
   return (
     <Modal className={classNames(styles.roomEntryModal, className)} disableFullscreen {...rest}>
       <Column center className={styles.content}>
-        {breakpoint !== "sm" && breakpoint !== "md" && <AppLogo className={styles.logo} />}
+        {breakpoint !== "sm" &&
+          breakpoint !== "md" &&
+          (roomImage ? (
+            <img className={styles.logo} src={roomImage} alt="" />
+          ) : (
+            <AppLogo className={styles.logo} />
+          ))}
         <div className={styles.roomName}>
           <h5>
             <FormattedMessage id="room-entry-modal.room-name-label" defaultMessage="Room Name" />
@@ -83,6 +90,7 @@ export function RoomEntryModal({
 RoomEntryModal.propTypes = {
   className: PropTypes.string,
   roomName: PropTypes.string.isRequired,
+  roomImage: PropTypes.string,
   showJoinRoom: PropTypes.bool,
   onJoinRoom: PropTypes.func,
   showEnterOnDevice: PropTypes.bool,
